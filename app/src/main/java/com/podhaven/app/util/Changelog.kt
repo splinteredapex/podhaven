@@ -3,6 +3,9 @@ package com.podhaven.app.util
 /** In-app release notes, shown once after updating ("What's new"). Newest first. */
 object Changelog {
     val notes: Map<String, String> = linkedMapOf(
+        "1.7.2" to """
+            • Fixed: night mode could turn the screen up to full brightness. It now only ever darkens the app.
+        """.trimIndent(),
         "1.7.1" to """
             • Offline never hangs: if the connection is dead (even when the phone says it's connected), Podhaven switches to your downloads within seconds
             • Shows with nothing downloaded are greyed out in Library while offline

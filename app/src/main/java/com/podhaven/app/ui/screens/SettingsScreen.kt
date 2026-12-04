@@ -95,7 +95,7 @@ fun SettingsScreen(showMessage: (String) -> Unit, onManageShows: () -> Unit, onS
         Choice("Ends at", null, s.nightEndMin, ends, { com.podhaven.app.util.NightMode.clock(it) }) { v -> set { it.copy(nightEndMin = v) } }
         Choice("Night volume", "Podhaven's volume at night. Your daytime volume comes back in the morning",
             s.nightVolume, listOf(10, 15, 20, 25, 30, 35, 40, 50, 60, 70, 80), { "$it%" }) { v -> set { it.copy(nightVolume = v) } }
-        Toggle("Dim the screen", "Lowers brightness while Podhaven is open at night", s.nightDimScreen) { v ->
+        Toggle("Dim the screen", "Darkens Podhaven at night (never brighter than your phone setting)", s.nightDimScreen) { v ->
             set { it.copy(nightDimScreen = v) }
         }
 

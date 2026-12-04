@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
@@ -90,11 +91,12 @@ class MainActivity : ComponentActivity() {
             val night by app.night.active.collectAsState()
             val dark = night || (settings.theme != ThemeMode.LIGHT &&
                 !(settings.theme == ThemeMode.SYSTEM && !androidx.compose.foundation.isSystemInDarkTheme()))
-            // Night mode: dim the screen while the app is open (only this app's window; restored when night ends).
+            // Night mode dims with a dark layer over the app. It can only ever make things darker than your
+            // phone's brightness. (1.7.0 set a window brightness level, which on some phones is brighter than yours.)
             val dimScreen = night && settings.nightDimScreen
-            androidx.compose.runtime.LaunchedEffect(dimScreen) {
+            androidx.compose.runtime.LaunchedEffect(Unit) {
                 window.attributes = window.attributes.apply {
-                    screenBrightness = if (dimScreen) 0.08f else android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                    screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
                 }
             }
             androidx.compose.runtime.LaunchedEffect(dark) {
@@ -104,7 +106,15 @@ class MainActivity : ComponentActivity() {
                 )
             }
             CompositionLocalProvider(LocalApp provides app, com.podhaven.app.ui.components.LocalTopBar provides remember { com.podhaven.app.ui.components.TopBarState() }) {
-                PodhavenTheme(settings.theme, runCatching { com.podhaven.app.ui.theme.Accent.valueOf(settings.accent) }.getOrDefault(com.podhaven.app.ui.theme.Accent.TEAL), night = night) { AppRoot() }
+                PodhavenTheme(settings.theme, runCatching { com.podhaven.app.ui.theme.Accent.valueOf(settings.accent) }.getOrDefault(com.podhaven.app.ui.theme.Accent.TEAL), night = night) {
+                    androidx.compose.foundation.layout.Box {
+                        AppRoot()
+                        if (dimScreen) androidx.compose.foundation.layout.Box(
+                            androidx.compose.ui.Modifier.matchParentSize()
+                                .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f)),
+                        )
+                    }
+                }
             }
         }
     }
