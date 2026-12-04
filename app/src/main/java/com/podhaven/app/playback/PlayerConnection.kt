@@ -87,6 +87,15 @@ class PlayerConnection(private val app: PodhavenApp) {
         c.play()
     }
 
+    /** Plays an episode from a given point (timestamps in show notes, chapters). */
+    fun playAt(episodeId: Long, ms: Long) = scope.launch {
+        val c = get()
+        if (c.currentMediaItem?.mediaId == episodeId.toString()) { c.seekTo(ms); c.play(); return@launch }
+        c.setMediaItem(MediaItem.Builder().setMediaId(episodeId.toString()).build(), ms)
+        c.prepare()
+        c.play()
+    }
+
     fun togglePlay() = scope.launch {
         val c = get()
         if (c.isPlaying) c.pause() else {

@@ -23,6 +23,14 @@ data class Podcast(
     val addedAt: Long = System.currentTimeMillis(),
     /** False for a show opened from Discover as a preview: hidden from Library until subscribed. */
     @androidx.room.ColumnInfo(defaultValue = "1") val subscribed: Boolean = true,
+    /** Per-show skip silence: null = follow the global setting. */
+    val skipSilence: Boolean? = null,
+    /** Seconds to skip at the start / end of each episode (0 = off). */
+    @androidx.room.ColumnInfo(defaultValue = "0") val introSkipSec: Int = 0,
+    @androidx.room.ColumnInfo(defaultValue = "0") val outroSkipSec: Int = 0,
+    /** HTTP validators from the last feed fetch, so unchanged feeds aren't downloaded again. */
+    val etag: String? = null,
+    val lastModified: String? = null,
 )
 
 object DownloadState {
@@ -61,6 +69,8 @@ data class Episode(
     val downloadedAt: Long = 0,
     /** Last download failure reason, shown to the user. */
     val downloadError: String? = null,
+    /** Podcasting 2.0 chapters JSON URL, if the feed provides one. */
+    val chaptersUrl: String? = null,
 ) {
     val isDownloaded get() = downloadState == DownloadState.DONE && localPath != null
 }

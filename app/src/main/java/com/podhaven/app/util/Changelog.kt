@@ -1,0 +1,21 @@
+package com.podhaven.app.util
+
+/** In-app release notes, shown once after updating ("What's new"). Newest first. */
+object Changelog {
+    val notes: Map<String, String> = linkedMapOf(
+        "1.6.0" to """
+            • Chapters: tap the chapter chip in the player to jump around (Podcasting 2.0 and ID3 chapters)
+            • Timestamps in show notes are tappable and jump straight to that moment
+            • Swipe an episode right to queue it, left to mark it played
+            • Per-show settings: skip silence, skip intro and skip outro (Show settings on a show page)
+            • Faster refresh: unchanged feeds aren't downloaded again
+            • Smaller, cached artwork and automatic storage clean-up
+            • Tablets and wide screens get a side rail and a permanent player pane
+            • If the app ever crashes, it offers to share the log next time
+            • Carbon texture now covers the whole footer
+            • Fit to time uses hour and minute wheels
+            • Tapping a tab always returns to its main page
+            • OPML import/export removed (Discover is quicker)
+        """.trimIndent(),
+    )
+}

@@ -5,8 +5,6 @@ import com.podhaven.app.data.db.Episode
 import com.podhaven.app.data.db.EpisodeWithPodcast
 import com.podhaven.app.data.db.Podcast
 import com.podhaven.app.data.net.FeedParser
-import com.podhaven.app.data.net.Opml
-import com.podhaven.app.data.net.OpmlFeed
 import com.podhaven.app.data.net.ParsedFeed
 import kotlinx.coroutines.flow.first
 import java.io.InputStream
@@ -68,18 +66,28 @@ class PodcastRepository(private val db: AppDatabase) {
         podcasts.get(podcastId)?.let { podcasts.update(it.copy(playbackSpeed = speed)) }
     }
 
+    suspend fun setShowPlayback(podcastId: Long, skipSilence: Boolean?, introSec: Int, outroSec: Int) {
+        podcasts.get(podcastId)?.let { podcasts.update(it.copy(skipSilence = skipSilence, introSkipSec = introSec, outroSkipSec = outroSec)) }
+    }
+
     suspend fun setKeepLatest(podcastId: Long, n: Int?) {
         podcasts.get(podcastId)?.let { podcasts.update(it.copy(keepLatest = n)) }
     }
 
     /** Refreshes one show. Returns ids of new episodes. */
-    suspend fun refresh(podcast: Podcast): List<Long> {
-        val feed = FeedParser.fetch(podcast.feedUrl)
+    suspend fun refresh(podcast: Podcast, force: Boolean = false): List<Long> {
+        val res = FeedParser.fetchIfChanged(podcast.feedUrl, podcast.etag.takeUnless { force }, podcast.lastModified.takeUnless { force })
+        val feed = res.feed
+        if (feed == null) {
+            podcasts.get(podcast.id)?.let { podcasts.update(it.copy(lastRefreshed = System.currentTimeMillis())) }
+            return emptyList()
+        }
+        val latest = podcasts.get(podcast.id) ?: podcast
         podcasts.update(
-            podcast.copy(
-                title = feed.title, author = feed.author.ifBlank { podcast.author },
-                description = feed.description, artworkUrl = feed.artworkUrl ?: podcast.artworkUrl,
-                lastRefreshed = System.currentTimeMillis(),
+            latest.copy(
+                title = feed.title, author = feed.author.ifBlank { latest.author },
+                description = feed.description, artworkUrl = feed.artworkUrl ?: latest.artworkUrl,
+                lastRefreshed = System.currentTimeMillis(), etag = res.etag, lastModified = res.lastModified,
             ),
         )
         return storeEpisodes(podcast.id, feed)
@@ -88,12 +96,12 @@ class PodcastRepository(private val db: AppDatabase) {
     private suspend fun storeEpisodes(podcastId: Long, feed: ParsedFeed): List<Long> {
         val known = episodes.guidsFor(podcastId).toHashSet()
         val (existing, fresh) = feed.episodes.partition { it.guid in known }
-        existing.forEach { episodes.updateMeta(podcastId, it.guid, it.title, it.description, it.audioUrl, it.durationMs) }
+        existing.forEach { episodes.updateMeta(podcastId, it.guid, it.title, it.description, it.audioUrl, it.durationMs, it.chaptersUrl) }
         val rows = fresh.map {
             Episode(
                 podcastId = podcastId, guid = it.guid, title = it.title, description = it.description,
                 audioUrl = it.audioUrl, artworkUrl = it.artworkUrl, pubDate = it.pubDate,
-                durationMs = it.durationMs, fileSize = it.fileSize,
+                durationMs = it.durationMs, fileSize = it.fileSize, chaptersUrl = it.chaptersUrl,
             )
         }
         return episodes.insertAll(rows).filter { it > 0 }
@@ -182,22 +190,6 @@ class PodcastRepository(private val db: AppDatabase) {
     suspend fun setPlayed(episodeId: Long, played: Boolean) {
         episodes.setPlayed(episodeId, played)
         if (played) queue.remove(episodeId)
-    }
-
-    // ---------- OPML ----------
-
-    suspend fun exportOpml(): String =
-        Opml.write(podcasts.observeAll().first().map { OpmlFeed(it.title, it.feedUrl) })
-
-    /** Imports feeds; returns (imported, failed). */
-    suspend fun importOpml(input: InputStream, onProgress: (Int, Int) -> Unit = { _, _ -> }): Pair<Int, Int> {
-        val feeds = Opml.parse(input)
-        var ok = 0; var bad = 0
-        feeds.forEachIndexed { i, f ->
-            runCatching { subscribe(f.url) }.onSuccess { ok++ }.onFailure { bad++ }
-            onProgress(i + 1, feeds.size)
-        }
-        return ok to bad
     }
 
     private fun normalise(url: String): String {

@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -61,6 +63,8 @@ fun EpisodeRow(
     showPodcast: Boolean = true,
     onUnavailable: () -> Unit = {},
     trailing: (@Composable () -> Unit)? = null,
+    /** Swipe right = add to queue, swipe left = toggle played. Off inside the queue (it has its own swipe). */
+    swipe: Boolean = trailing == null,
 ) {
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
@@ -71,72 +75,112 @@ fun EpisodeRow(
     var menu by remember { mutableStateOf(false) }
     var notes by remember { mutableStateOf(false) }
 
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable { if (available) app.player.play(ep.id) else onUnavailable() }
-            .alpha(if (available) 1f else 0.45f)
-            .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box {
-            Artwork(item.art, 56.dp)
-            if (nowPlaying == ep.id) {
-                Icon(Icons.Rounded.GraphicEq, null, tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.align(Alignment.Center).size(28.dp))
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (showPodcast) {
-                Text(item.podcastTitle, style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Text(ep.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                color = if (ep.played) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (ep.played) {
-                    Icon(Icons.Rounded.CheckCircle, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(4.dp))
+    val rowContent: @Composable () -> Unit = {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable { if (available) app.player.play(ep.id) else onUnavailable() }
+                .alpha(if (available) 1f else 0.45f)
+                .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box {
+                Artwork(item.art, 56.dp)
+                if (nowPlaying == ep.id) {
+                    Icon(Icons.Rounded.GraphicEq, null, tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.align(Alignment.Center).size(28.dp))
                 }
-                Text(
-                    listOf(Format.date(ep.pubDate), if (ep.played) "Played" else Format.remaining(ep.positionMs, ep.durationMs))
-                        .filter { it.isNotBlank() }.joinToString("  ·  "),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
-            if (ep.downloadError != null && (ep.downloadState == DownloadState.QUEUED || ep.downloadState == DownloadState.DOWNLOADING)) {
-                Text("Retrying: ${ep.downloadError}", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            if (!ep.played && ep.positionMs > 0 && ep.durationMs > 0) {
-                LinearProgressIndicator(
-                    progress = { (ep.positionMs.toFloat() / ep.durationMs).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(0.6f).height(3.dp).padding(top = 2.dp),
-                    drawStopIndicator = {},
-                )
-            }
-        }
-        if (trailing != null) trailing() else DownloadButton(item)
-        Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Play next") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null) },
-                    onClick = { menu = false; scope.launch { app.repo.playNext(ep.id) } })
-                DropdownMenuItem(text = { Text("Add to queue") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null) },
-                    onClick = { menu = false; scope.launch { app.repo.addToQueue(ep.id) } })
-                DropdownMenuItem(
-                    text = { Text(if (ep.played) "Mark as unplayed" else "Mark as played") },
-                    leadingIcon = { Icon(if (ep.played) Icons.Rounded.RadioButtonUnchecked else Icons.Rounded.CheckCircle, null) },
-                    onClick = { menu = false; scope.launch { app.repo.setPlayed(ep.id, !ep.played) } })
-                if (ep.isDownloaded) {
-                    DropdownMenuItem(text = { Text("Delete download") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) },
-                        onClick = { menu = false; scope.launch { app.downloads.delete(ep.id) } })
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (showPodcast) {
+                    Text(item.podcastTitle, style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                DropdownMenuItem(text = { Text("Show notes") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Notes, null) },
-                    onClick = { menu = false; notes = true })
+                Text(ep.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    color = if (ep.played) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (ep.played) {
+                        Icon(Icons.Rounded.CheckCircle, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text(
+                        listOf(Format.date(ep.pubDate), if (ep.played) "Played" else Format.remaining(ep.positionMs, ep.durationMs))
+                            .filter { it.isNotBlank() }.joinToString("  ·  "),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (ep.downloadError != null && (ep.downloadState == DownloadState.QUEUED || ep.downloadState == DownloadState.DOWNLOADING)) {
+                    Text("Retrying: ${ep.downloadError}", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                if (!ep.played && ep.positionMs > 0 && ep.durationMs > 0) {
+                    LinearProgressIndicator(
+                        progress = { (ep.positionMs.toFloat() / ep.durationMs).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(0.6f).height(3.dp).padding(top = 2.dp),
+                        drawStopIndicator = {},
+                    )
+                }
+            }
+            if (trailing != null) trailing() else DownloadButton(item)
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Play next") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null) },
+                        onClick = { menu = false; scope.launch { app.repo.playNext(ep.id) } })
+                    DropdownMenuItem(text = { Text("Add to queue") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null) },
+                        onClick = { menu = false; scope.launch { app.repo.addToQueue(ep.id) } })
+                    DropdownMenuItem(
+                        text = { Text(if (ep.played) "Mark as unplayed" else "Mark as played") },
+                        leadingIcon = { Icon(if (ep.played) Icons.Rounded.RadioButtonUnchecked else Icons.Rounded.CheckCircle, null) },
+                        onClick = { menu = false; scope.launch { app.repo.setPlayed(ep.id, !ep.played) } })
+                    if (ep.isDownloaded) {
+                        DropdownMenuItem(text = { Text("Delete download") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+                            onClick = { menu = false; scope.launch { app.downloads.delete(ep.id) } })
+                    }
+                    DropdownMenuItem(text = { Text("Show notes") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Notes, null) },
+                        onClick = { menu = false; notes = true })
+                }
             }
         }
+    }
+    if (!swipe) rowContent() else {
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+        val swipeState = androidx.compose.material3.rememberSwipeToDismissBoxState(confirmValueChange = { v ->
+            when (v) {
+                androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd -> {
+                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    scope.launch { app.repo.addToQueue(ep.id) }
+                    android.widget.Toast.makeText(ctx, "Added to queue", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                androidx.compose.material3.SwipeToDismissBoxValue.EndToStart -> {
+                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    scope.launch { app.repo.setPlayed(ep.id, !ep.played) }
+                    android.widget.Toast.makeText(ctx, if (ep.played) "Marked unplayed" else "Marked played", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                else -> {}
+            }
+            false   // snap back: the row stays put
+        })
+        androidx.compose.material3.SwipeToDismissBox(
+            state = swipeState,
+            backgroundContent = {
+                val toRight = swipeState.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(if (toRight) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer)
+                        .padding(horizontal = 24.dp),
+                    contentAlignment = if (toRight) Alignment.CenterStart else Alignment.CenterEnd,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (toRight) Icons.AutoMirrored.Rounded.PlaylistAdd else Icons.Rounded.CheckCircle, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (toRight) "Queue" else if (ep.played) "Unplayed" else "Played", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            },
+        ) { Box(Modifier.background(MaterialTheme.colorScheme.background)) { rowContent() } }
     }
 
     if (notes) {
@@ -144,8 +188,8 @@ fun EpisodeRow(
             onDismissRequest = { notes = false },
             title = { Text(ep.title) },
             text = {
-                Text(Format.plain(ep.description).ifBlank { "No show notes." },
-                    modifier = Modifier.verticalScroll(rememberScrollState()))
+                ShowNotesText(Format.plain(ep.description).ifBlank { "No show notes." },
+                    onSeek = { ms -> notes = false; app.player.playAt(ep.id, ms) })
             },
             confirmButton = { TextButton(onClick = { notes = false }) { Text("Close") } },
         )

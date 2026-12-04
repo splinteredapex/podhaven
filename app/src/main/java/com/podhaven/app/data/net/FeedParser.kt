@@ -26,9 +26,36 @@ data class ParsedEpisode(
     val pubDate: Long,
     val durationMs: Long,
     val fileSize: Long,
+    val chaptersUrl: String? = null,
 )
 
+/** Result of a conditional fetch: feed == null means "not modified since last time". */
+data class FetchResult(val feed: ParsedFeed?, val etag: String?, val lastModified: String?)
+
 object FeedParser {
+
+    /** Conditional GET: sends ETag / Last-Modified so an unchanged feed costs a few hundred bytes. */
+    suspend fun fetchIfChanged(url: String, etag: String?, lastModified: String?): FetchResult = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url(url).apply {
+                etag?.let { header("If-None-Match", it) }
+                lastModified?.let { header("If-Modified-Since", it) }
+            }.build()
+            Http.client.newCall(req).execute().use { r ->
+                if (r.code == 304) {
+                    com.podhaven.app.util.AppLog.i("Feed", "Unchanged ${com.podhaven.app.util.AppLog.url(url)}")
+                    return@withContext FetchResult(null, etag, lastModified)
+                }
+                if (!r.isSuccessful) error("Feed returned HTTP ${r.code}")
+                val feed = parse(r.body!!.byteStream())
+                com.podhaven.app.util.AppLog.i("Feed", "OK ${com.podhaven.app.util.AppLog.url(url)}: ${feed.episodes.size} episodes")
+                FetchResult(feed, r.header("ETag"), r.header("Last-Modified"))
+            }
+        } catch (e: Exception) {
+            com.podhaven.app.util.AppLog.e("Feed", "Failed ${com.podhaven.app.util.AppLog.url(url)}", e)
+            throw e
+        }
+    }
 
     suspend fun fetch(url: String): ParsedFeed = withContext(Dispatchers.IO) {
         try {
@@ -54,7 +81,7 @@ object FeedParser {
 
         var inItem = false
         var eGuid = ""; var eTitle = ""; var eDesc = ""; var eUrl = ""; var eArt: String? = null
-        var eDate = 0L; var eDur = 0L; var eSize = 0L
+        var eDate = 0L; var eDur = 0L; var eSize = 0L; var eChapters: String? = null
         var inImage = false
 
         while (p.next() != XmlPullParser.END_DOCUMENT) {
@@ -63,7 +90,7 @@ object FeedParser {
                     val n = p.name.lowercase()
                     if (n == "item" || n == "entry") {
                         inItem = true
-                        eGuid = ""; eTitle = ""; eDesc = ""; eUrl = ""; eArt = null; eDate = 0; eDur = 0; eSize = 0
+                        eGuid = ""; eTitle = ""; eDesc = ""; eUrl = ""; eArt = null; eDate = 0; eDur = 0; eSize = 0; eChapters = null
                         continue
                     }
                     if (!inItem) {
@@ -84,6 +111,7 @@ object FeedParser {
                             "pubdate", "published" -> eDate = parseDate(text(p))
                             "itunes:duration" -> eDur = parseDuration(text(p))
                             "itunes:image" -> p.getAttributeValue(null, "href")?.let { eArt = it }
+                            "podcast:chapters" -> p.getAttributeValue(null, "url")?.let { eChapters = it }
                             "enclosure" -> {
                                 val type = p.getAttributeValue(null, "type") ?: ""
                                 val u = p.getAttributeValue(null, "url")
@@ -104,7 +132,7 @@ object FeedParser {
                             episodes += ParsedEpisode(
                                 guid = eGuid.ifBlank { eUrl }, title = eTitle.ifBlank { "Untitled episode" },
                                 description = eDesc, audioUrl = eUrl, artworkUrl = eArt,
-                                pubDate = eDate, durationMs = eDur, fileSize = eSize,
+                                pubDate = eDate, durationMs = eDur, fileSize = eSize, chaptersUrl = eChapters,
                             )
                         }
                     }

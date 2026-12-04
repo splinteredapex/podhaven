@@ -64,4 +64,18 @@ object AppLog {
         if (current.exists()) out.appendText(current.readText())
         out
     }
+
+    /** Opens the share sheet with the exported log. */
+    fun share(context: Context, versionName: String) {
+        val f = exportFile(context, versionName)
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", f)
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            putExtra(android.content.Intent.EXTRA_SUBJECT, "Podhaven log")
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(android.content.Intent.createChooser(send, "Send Podhaven log")
+            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
+    }
 }

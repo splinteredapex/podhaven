@@ -46,7 +46,7 @@ fun Artwork(url: String?, size: Dp, modifier: Modifier = Modifier, corner: Dp = 
     ) {
         Icon(Icons.Rounded.Podcasts, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(size / 2.5f))
         if (url != null) {
-            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            AsyncImage(model = sizedArtUrl(url, size), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
     }
 }
@@ -118,4 +118,15 @@ fun PatreonTag(modifier: Modifier = Modifier) {
             .background(MaterialTheme.colorScheme.tertiaryContainer)
             .padding(horizontal = 6.dp, vertical = 2.dp),
     )
+}
+
+private val APPLE_SIZE = Regex("""/\d+x\d+bb\.(jpg|png|webp)$""")
+
+/** Apple artwork URLs encode their size: ask for one close to what's on screen (saves data and memory). */
+@Composable
+private fun sizedArtUrl(url: String, size: Dp): String {
+    if (!url.contains("mzstatic.com") || !APPLE_SIZE.containsMatchIn(url)) return url
+    val px = with(androidx.compose.ui.platform.LocalDensity.current) { size.roundToPx() }
+    val n = listOf(100, 200, 300, 400, 600).firstOrNull { it >= px } ?: 600
+    return url.replace(APPLE_SIZE, "/${n}x${n}bb.jpg")
 }

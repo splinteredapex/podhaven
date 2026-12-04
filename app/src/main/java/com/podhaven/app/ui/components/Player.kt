@@ -3,6 +3,8 @@ package com.podhaven.app.ui.components
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -114,7 +116,7 @@ private val SPEEDS = listOf(0.8f, 1.0f, 1.1f, 1.2f, 1.3f, 1.5f, 1.75f, 2.0f, 2.5
 private val SLEEP_MINUTES = listOf(5, 10, 15, 30, 45, 60, 90, 120, 180)
 
 @Composable
-fun FullPlayer(onClose: () -> Unit) {
+fun FullPlayer(onClose: () -> Unit, embedded: Boolean = false) {
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
     val ui by app.player.state.collectAsState()
@@ -123,12 +125,17 @@ fun FullPlayer(onClose: () -> Unit) {
     val queue by app.db.queue().observe().collectAsState(emptyList())
     val ep = currentEpisode()
 
-    BackHandler(onBack = onClose)
+    if (!embedded) BackHandler(onBack = onClose)
 
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
     var speedMenu by remember { mutableStateOf(false) }
     var sleepMenu by remember { mutableStateOf(false) }
+    var chapterSheet by remember { mutableStateOf(false) }
+    val chapters by androidx.compose.runtime.produceState(emptyList<com.podhaven.app.playback.Chapter>(), ep?.episode?.id) {
+        value = ep?.episode?.let { com.podhaven.app.playback.Chapters.forEpisode(it) } ?: emptyList()
+    }
+    val currentChapter = chapters.lastOrNull { it.startMs <= ui.positionMs }
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(
@@ -139,13 +146,13 @@ fun FullPlayer(onClose: () -> Unit) {
                         listOf(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f), MaterialTheme.colorScheme.background),
                     ),
                 )
-                .statusBarsPadding()
-                .navigationBarsPadding()
+                .then(if (embedded) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.Rounded.KeyboardArrowDown, "Close player", Modifier.size(32.dp)) }
+                if (embedded) Spacer(Modifier.width(48.dp))
+                else IconButton(onClick = onClose) { Icon(Icons.Rounded.KeyboardArrowDown, "Close player", Modifier.size(32.dp)) }
                 Text("Now playing", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
                 Spacer(Modifier.width(48.dp))
             }
@@ -157,6 +164,14 @@ fun FullPlayer(onClose: () -> Unit) {
             Text(ep?.episode?.title ?: "", style = MaterialTheme.typography.titleLarge, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             Text(ep?.podcastTitle ?: "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            if (chapters.isNotEmpty()) {
+                androidx.compose.material3.AssistChip(
+                    onClick = { chapterSheet = true },
+                    label = { Text(currentChapter?.title ?: "Chapters", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.List, null, Modifier.size(18.dp)) },
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
 
             Spacer(Modifier.height(16.dp))
             val dur = ui.durationMs.coerceAtLeast(1)
@@ -246,6 +261,33 @@ fun FullPlayer(onClose: () -> Unit) {
             }
         }
     }
+    if (chapterSheet) ChaptersDialog(chapters, currentChapter,
+        onPick = { ms -> chapterSheet = false; ep?.episode?.id?.let { app.player.playAt(it, ms) } },
+        onDismiss = { chapterSheet = false })
+}
+
+@Composable
+private fun ChaptersDialog(chapters: List<com.podhaven.app.playback.Chapter>, current: com.podhaven.app.playback.Chapter?,
+                           onPick: (Long) -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Chapters") },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn {
+                items(chapters.size) { i ->
+                    val c = chapters[i]
+                    Row(Modifier.fillMaxWidth().clickable { onPick(c.startMs) }.padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(Format.clock(c.startMs), style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(64.dp))
+                        Text(c.title, style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (c == current) androidx.compose.ui.text.font.FontWeight.Bold else null)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
 }
 
 @Composable

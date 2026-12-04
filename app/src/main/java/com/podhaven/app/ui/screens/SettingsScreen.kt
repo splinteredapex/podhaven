@@ -53,29 +53,6 @@ fun SettingsScreen(showMessage: (String) -> Unit, onManageShows: () -> Unit, onS
     val s by app.settingsState.collectAsState()
     fun set(block: (AppSettings) -> AppSettings) { scope.launch { app.settings.update(block) } }
 
-    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        showMessage("Importing subscriptions…")
-        app.appScope.launch {
-            val result = runCatching {
-                app.contentResolver.openInputStream(uri)!!.use { app.repo.importOpml(it) }
-            }
-            withContext(Dispatchers.Main) {
-                result.onSuccess { (ok, bad) -> showMessage("Imported $ok shows" + if (bad > 0) ", $bad failed" else "") }
-                    .onFailure { showMessage("That file isn't a valid OPML export") }
-            }
-        }
-    }
-    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/x-opml")) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            runCatching {
-                val xml = app.repo.exportOpml()
-                withContext(Dispatchers.IO) { app.contentResolver.openOutputStream(uri)!!.use { it.write(xml.toByteArray()) } }
-            }.onSuccess { showMessage("Subscriptions exported") }.onFailure { showMessage("Export failed") }
-        }
-    }
-
     ScreenHeader("Settings")
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
 
@@ -143,8 +120,6 @@ fun SettingsScreen(showMessage: (String) -> Unit, onManageShows: () -> Unit, onS
         Group("Subscriptions")
         Action("Manage shows", "Review subscriptions and favourites, unsubscribe") { onManageShows() }
         Action("Listening stats", "Hours per show, total listened, time saved") { onStats() }
-        Action("Import OPML", "Bring shows over from another app") { importer.launch(arrayOf("*/*")) }
-        Action("Export OPML", "Back up your subscriptions") { exporter.launch("podhaven-subscriptions.opml") }
 
         Group("Updates")
         var checking by remember { mutableStateOf(false) }
@@ -158,17 +133,7 @@ fun SettingsScreen(showMessage: (String) -> Unit, onManageShows: () -> Unit, onS
 
         Group("Help")
         Action("Export log", "Share the app log (errors, downloads, playback) so problems can be diagnosed") {
-            runCatching {
-                val f = com.podhaven.app.util.AppLog.exportFile(app, com.podhaven.app.BuildConfig.VERSION_NAME)
-                val uri = androidx.core.content.FileProvider.getUriForFile(app, "${app.packageName}.files", f)
-                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(android.content.Intent.EXTRA_STREAM, uri)
-                    putExtra(android.content.Intent.EXTRA_SUBJECT, "Podhaven log")
-                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                context.startActivity(android.content.Intent.createChooser(send, "Send Podhaven log").addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
-            }.onFailure { showMessage("Couldn't export the log") }
+            runCatching { com.podhaven.app.util.AppLog.share(context, com.podhaven.app.BuildConfig.VERSION_NAME) }.onFailure { showMessage("Couldn't export the log") }
         }
 
         Group("About")

@@ -29,7 +29,10 @@ fun UpdateDialog(info: UpdateInfo, onDismiss: () -> Unit) {
         title = { Text("Update to ${info.versionName}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (info.notes.isNotBlank()) Text(info.notes, style = MaterialTheme.typography.bodyMedium)
+                if (info.notes.isNotBlank()) {
+                    Text("What's new", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(info.notes, style = MaterialTheme.typography.bodyMedium)
+                }
                 progress?.let { LinearProgressIndicator(progress = { it / 100f }); Text("Downloading… $it%") }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Text("Your shows, downloads and progress are kept.", style = MaterialTheme.typography.bodySmall,

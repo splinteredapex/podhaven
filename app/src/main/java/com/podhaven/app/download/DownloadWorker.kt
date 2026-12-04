@@ -96,7 +96,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             dao.setDownloadError(id, reason)
             // Signed links (e.g. Patreon) expire: refresh the feed for a fresh audio URL before retrying.
             if (e is HttpCodeException && Patreon.isExpiredLink(e.code)) {
-                runCatching { app.db.podcasts().get(ep.podcastId)?.let { app.repo.refresh(it) } }
+                runCatching { app.db.podcasts().get(ep.podcastId)?.let { app.repo.refresh(it, force = true) } }
             }
             if (runAttemptCount < 3) {
                 dao.setDownloadState(id, DownloadState.QUEUED)

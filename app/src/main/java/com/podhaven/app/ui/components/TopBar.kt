@@ -89,7 +89,7 @@ fun AppTopBar(entryId: String?, onHome: () -> Unit) {
  * Very subtle carbon-fibre twill: 2x2 woven blocks offset one cell per row, drawn at a few % opacity
  * over the bar colour, plus a faint top-to-bottom sheen. Cached, so it costs nothing per frame.
  */
-fun Modifier.carbonTwill(): Modifier = this.drawWithCache {
+fun Modifier.carbonTwill(overlay: Boolean = false): Modifier = this.drawWithCache {
     val cell = 3.dp.toPx()
     val light = androidx.compose.ui.graphics.Path()
     val cols = (size.width / cell).toInt() + 2
@@ -100,8 +100,10 @@ fun Modifier.carbonTwill(): Modifier = this.drawWithCache {
     val sheen = androidx.compose.ui.graphics.Brush.verticalGradient(
         listOf(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.025f), androidx.compose.ui.graphics.Color.Transparent),
     )
-    onDrawBehind {
+    onDrawWithContent {
+        if (overlay) drawContent()
         drawPath(light, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.028f))
         drawRect(sheen)
+        if (!overlay) drawContent()
     }
 }

@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -63,6 +65,7 @@ fun PodcastScreen(podcastId: Long, onBack: () -> Unit, onUnavailable: () -> Unit
     var speedMenu by remember { mutableStateOf(false) }
     var keepMenu by remember { mutableStateOf(false) }
     var confirmUnsub by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     var hidePlayed by remember { mutableStateOf(false) }
     val p = podcast ?: return
 
@@ -73,7 +76,7 @@ fun PodcastScreen(podcastId: Long, onBack: () -> Unit, onUnavailable: () -> Unit
     ScreenHeader(p.title, onBack = onBack) {
                 IconButton(enabled = offline == OfflineReason.NONE, onClick = {
                     scope.launch {
-                        runCatching { app.repo.refresh(p) }.onFailure { showMessage("Refresh failed") }
+                        runCatching { app.repo.refresh(p, force = true) }.onFailure { showMessage("Refresh failed") }
                     }
                 }) { Icon(Icons.Rounded.Refresh, "Refresh") }
                 androidx.compose.foundation.layout.Box {
@@ -132,6 +135,9 @@ fun PodcastScreen(podcastId: Long, onBack: () -> Unit, onUnavailable: () -> Unit
                         }
                     }
                 }
+                FilterChip(selected = p.skipSilence != null || p.introSkipSec > 0 || p.outroSkipSec > 0,
+                    onClick = { showSettings = true }, label = { Text("Show settings") },
+                    leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Tune, null, Modifier.size(18.dp)) })
                 androidx.compose.foundation.layout.Box {
                     FilterChip(selected = p.keepLatest != null, onClick = { keepMenu = true },
                         label = { Text("Keep ${p.keepLatest ?: settings.keepLatestPerShow}") })
@@ -162,6 +168,11 @@ fun PodcastScreen(podcastId: Long, onBack: () -> Unit, onUnavailable: () -> Unit
         items(shown, key = { it.episode.id }) { EpisodeRow(it, showPodcast = false, onUnavailable = onUnavailable) }
     }
 
+    if (showSettings) ShowSettingsDialog(p, onDismiss = { showSettings = false }) { skip, intro, outro ->
+        showSettings = false
+        scope.launch { app.repo.setShowPlayback(p.id, skip, intro, outro); showMessage("Saved. Applies from the next episode you start.") }
+    }
+
     if (confirmUnsub) {
         AlertDialog(
             onDismissRequest = { confirmUnsub = false },
@@ -180,4 +191,41 @@ fun PodcastScreen(podcastId: Long, onBack: () -> Unit, onUnavailable: () -> Unit
             dismissButton = { TextButton(onClick = { confirmUnsub = false }) { Text("Cancel") } },
         )
     }
+}
+
+private val SKIP_SECS = listOf(0, 10, 15, 20, 30, 45, 60, 90, 120)
+
+/** Per-show playback: skip silence override and intro / outro skip. Speed is the chip beside it. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ShowSettingsDialog(p: com.podhaven.app.data.db.Podcast, onDismiss: () -> Unit, onSave: (Boolean?, Int, Int) -> Unit) {
+    var skip by remember { mutableStateOf(p.skipSilence) }
+    var intro by remember { mutableStateOf(p.introSkipSec) }
+    var outro by remember { mutableStateOf(p.outroSkipSec) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Settings for this show") },
+        text = {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Skip silence", style = MaterialTheme.typography.titleSmall)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(null to "App default", true to "On", false to "Off").forEach { (v, l) ->
+                        FilterChip(selected = skip == v, onClick = { skip = v }, label = { Text(l) })
+                    }
+                }
+                Text("Skip intro (start of each episode)", style = MaterialTheme.typography.titleSmall)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SKIP_SECS.forEach { v -> FilterChip(selected = intro == v, onClick = { intro = v }, label = { Text(if (v == 0) "Off" else "${v}s") }) }
+                }
+                Text("Skip outro (end of each episode)", style = MaterialTheme.typography.titleSmall)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SKIP_SECS.forEach { v -> FilterChip(selected = outro == v, onClick = { outro = v }, label = { Text(if (v == 0) "Off" else "${v}s") }) }
+                }
+                Text("Speed is set with the speed chip on the show page.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(skip, intro, outro) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

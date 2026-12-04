@@ -72,8 +72,8 @@ interface EpisodeDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(list: List<Episode>): List<Long>
 
-    @Query("UPDATE episodes SET title = :title, description = :desc, audioUrl = :url, durationMs = CASE WHEN :dur > 0 THEN :dur ELSE durationMs END WHERE podcastId = :podcastId AND guid = :guid")
-    suspend fun updateMeta(podcastId: Long, guid: String, title: String, desc: String, url: String, dur: Long)
+    @Query("UPDATE episodes SET title = :title, description = :desc, audioUrl = :url, chaptersUrl = :chapters, durationMs = CASE WHEN :dur > 0 THEN :dur ELSE durationMs END WHERE podcastId = :podcastId AND guid = :guid")
+    suspend fun updateMeta(podcastId: Long, guid: String, title: String, desc: String, url: String, dur: Long, chapters: String?)
 
     @Query("UPDATE episodes SET positionMs = :pos, durationMs = CASE WHEN :dur > 0 THEN :dur ELSE durationMs END, lastPlayedAt = :now WHERE id = :id")
     suspend fun savePosition(id: Long, pos: Long, dur: Long, now: Long = System.currentTimeMillis())

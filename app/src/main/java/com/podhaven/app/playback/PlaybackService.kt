@@ -110,7 +110,7 @@ class PlaybackService : MediaLibraryService() {
 
         // React to settings changes while running.
         scope.launch {
-            app.settingsState.map { it.skipSilence }.distinctUntilChanged().collect { player.skipSilenceEnabled = it }
+            app.settingsState.map { it.skipSilence }.distinctUntilChanged().collect { player.skipSilenceEnabled = showSkipSilence ?: it }
         }
         scope.launch {
             app.settingsState.map { it.volumeBoost }.distinctUntilChanged().collect { applyBoost(it) }
@@ -147,7 +147,16 @@ class PlaybackService : MediaLibraryService() {
             app.nowPlayingId.value = id
             if (id != null) scope.launch {
                 app.repo.removeFromQueue(id)
-                app.db.episodes().getWithPodcast(id)?.let { player.setPlaybackSpeed(it.podcastSpeed) }
+                val item = app.db.episodes().getWithPodcast(id) ?: return@launch
+                player.setPlaybackSpeed(item.podcastSpeed)
+                // Per-show settings: skip silence override, intro / outro skip.
+                val show = app.db.podcasts().get(item.episode.podcastId)
+                showSkipSilence = show?.skipSilence
+                player.skipSilenceEnabled = showSkipSilence ?: app.settingsState.value.skipSilence
+                introSkipMs = (show?.introSkipSec ?: 0) * 1000L
+                outroSkipMs = (show?.outroSkipSec ?: 0) * 1000L
+                outroDone = false
+                if (introSkipMs > 0 && player.currentPosition < introSkipMs) player.seekTo(introSkipMs)
             }
             updateWidget()
         }
@@ -177,7 +186,7 @@ class PlaybackService : MediaLibraryService() {
             val pos = player.currentPosition
             scope.launch {
                 val ep = app.db.episodes().get(id) ?: return@launch
-                runCatching { app.db.podcasts().get(ep.podcastId)?.let { app.repo.refresh(it) } }
+                runCatching { app.db.podcasts().get(ep.podcastId)?.let { app.repo.refresh(it, force = true) } }
                 val item = app.db.episodes().getWithPodcast(id) ?: return@launch
                 player.setMediaItem(MediaItems.episode(item), pos)
                 player.prepare()
@@ -194,6 +203,7 @@ class PlaybackService : MediaLibraryService() {
             while (isActive) {
                 delay(1000)
                 checkSleepTimer()
+                checkOutro()
                 // Listening stats: real seconds vs episode seconds covered (seeks > 5 s are ignored).
                 val pos = player.currentPosition
                 val moved = pos - lastPos
@@ -202,6 +212,24 @@ class PlaybackService : MediaLibraryService() {
                 if (++n % 5 == 0) { savePosition(); flushStats() }   // resume safety: persist every 5 s
                 checkPlayedThreshold()
             }
+        }
+    }
+
+    private var showSkipSilence: Boolean? = null
+    private var introSkipMs = 0L
+    private var outroSkipMs = 0L
+    private var outroDone = false
+
+    /** Treats the last N seconds (show's outro setting) as the end of the episode. */
+    private fun checkOutro() {
+        if (outroSkipMs <= 0 || outroDone) return
+        val dur = player.duration
+        if (dur == C.TIME_UNSET || dur <= outroSkipMs * 2) return
+        if (player.currentPosition >= dur - outroSkipMs) {
+            outroDone = true
+            com.podhaven.app.util.AppLog.i("Playback", "Outro skip on #$currentId")
+            player.pause()
+            onEpisodeEnded()
         }
     }
 

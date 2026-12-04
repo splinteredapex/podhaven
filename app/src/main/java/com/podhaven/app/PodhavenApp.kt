@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 /** Simple service locator; the app is small enough not to need DI. */
-class PodhavenApp : Application() {
+class PodhavenApp : Application(), coil3.SingletonImageLoader.Factory {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     lateinit var db: AppDatabase; private set
@@ -52,6 +52,16 @@ class PodhavenApp : Application() {
     override fun onCreate() {
         super.onCreate()
         com.podhaven.app.util.AppLog.init(this)
+        // Crash capture: write the stack trace to the log and remember it, so the next launch can offer to share it.
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching {
+                com.podhaven.app.util.AppLog.e("Crash", "Uncaught on thread ${t.name}", e)
+                getSharedPreferences("app", MODE_PRIVATE).edit()
+                    .putString("last_crash", "${e.javaClass.simpleName}: ${e.message ?: ""}".take(300)).commit()
+            }
+            previousHandler?.uncaughtException(t, e)
+        }
         com.podhaven.app.util.AppLog.i("App", "Start v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
         db = AppDatabase.build(this)
         repo = PodcastRepository(db)
@@ -70,11 +80,35 @@ class PodhavenApp : Application() {
         appScope.launch {
             val prefs = getSharedPreferences("app", MODE_PRIVATE)
             db.podcasts().deleteStalePreviews(System.currentTimeMillis() - 86_400_000L)
+            cleanUpStorage()
             if (playlists.seedDefaults(prefs.getBoolean("seeded_playlists", false))) prefs.edit().putBoolean("seeded_playlists", true).apply()
         }
         appScope.launch {
             downloads.resumePending()
             settingsState.map { it.refreshHours }.distinctUntilChanged().collect { downloads.schedulePeriodicRefresh(it) }
         }
+    }
+
+    /** Artwork: 15 % of RAM in memory, 80 MB on disk, fetched through the app's HTTP client. */
+    override fun newImageLoader(context: coil3.PlatformContext): coil3.ImageLoader =
+        coil3.ImageLoader.Builder(context)
+            .memoryCache { coil3.memory.MemoryCache.Builder().maxSizePercent(context, 0.15).build() }
+            .diskCache {
+                coil3.disk.DiskCache.Builder()
+                    .directory(okio.Path.Companion.run { cacheDir.resolve("artwork").absolutePath.toPath() })
+                    .maxSizeBytes(80L * 1024 * 1024).build()
+            }
+            .components { add(coil3.network.okhttp.OkHttpNetworkFetcherFactory(callFactory = { com.podhaven.app.data.net.Http.client })) }
+            .build()
+
+    /** Removes leftovers: downloaded files no episode points to, old update APKs, old log exports. */
+    private suspend fun cleanUpStorage() = runCatching {
+        val keep = db.episodes().allDownloaded().mapNotNull { it.localPath }.toSet()
+        var freed = 0L
+        downloads.dir.listFiles()?.forEach { f ->
+            if (f.absolutePath !in keep && !f.name.endsWith(".part")) { freed += f.length(); f.delete() }
+        }
+        java.io.File(cacheDir, "updates").listFiles()?.forEach { freed += it.length(); it.delete() }
+        if (freed > 0) com.podhaven.app.util.AppLog.i("Storage", "Cleaned ${freed / 1024} KB of leftovers")
     }
 }

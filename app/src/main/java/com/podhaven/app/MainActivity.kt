@@ -12,6 +12,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -135,19 +138,60 @@ private fun AppRoot() {
             }
         }
     }
+    // Crash last time? Offer the log. Just updated? Show what's new.
+    val appPrefs = remember { app.getSharedPreferences("app", android.content.Context.MODE_PRIVATE) }
+    var lastCrash by remember { mutableStateOf(appPrefs.getString("last_crash", null)) }
+    var whatsNew by remember {
+        val seen = appPrefs.getString("seen_version", null)
+        val now = BuildConfig.VERSION_NAME
+        appPrefs.edit().putString("seen_version", now).apply()
+        val upgraded = (seen != null && seen != now) || (seen == null && appPrefs.contains("seeded_playlists"))
+        mutableStateOf(if (upgraded) com.podhaven.app.util.Changelog.notes[now] else null)
+    }
+    lastCrash?.let { c ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { appPrefs.edit().remove("last_crash").apply(); lastCrash = null },
+            title = { Text("Podhaven closed unexpectedly") },
+            text = { Text("It crashed last time ($c). Sharing the log lets me find and fix the cause.") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = {
+                appPrefs.edit().remove("last_crash").apply(); lastCrash = null
+                runCatching { com.podhaven.app.util.AppLog.share(app, BuildConfig.VERSION_NAME) }
+            }) { Text("Share log") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { appPrefs.edit().remove("last_crash").apply(); lastCrash = null }) { Text("Not now") } },
+        )
+    }
+    if (lastCrash == null) whatsNew?.let { notes ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { whatsNew = null },
+            title = { Text("What's new in ${BuildConfig.VERSION_NAME}") },
+            text = { Text(notes, modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { whatsNew = null }) { Text("Nice") } },
+        )
+    }
+
     val update by app.availableUpdate.collectAsState()
     val prompt by app.showUpdatePrompt.collectAsState()
     if (prompt) update?.let { com.podhaven.app.ui.components.UpdateDialog(it) { app.showUpdatePrompt.value = false } }
     val openPodcast: (Long) -> Unit = { nav.navigate("podcast/$it") }
     // Library is the start screen: always return to its top. Other tabs keep their own scroll/back state.
+    // Every tab tap lands on that tab's main page (never a show or playlist page left open inside it).
     val goToTab: (String) -> Unit = { route ->
-        if (route == "home") {
-            if (!nav.popBackStack("home", inclusive = false)) nav.navigate("home")
-        } else nav.navigate(route) {
-            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-            launchSingleTop = true
-            restoreState = true
-        }
+        if (!nav.popBackStack("home", inclusive = false)) nav.navigate("home")
+        if (route != "home") nav.navigate(route) { launchSingleTop = true }
+    }
+
+    // Layout: phones get a bottom bar; wide screens (landscape, tablets) get a side rail;
+    // big screens (tablets) also keep the player open in a pane on the right.
+    val conf = androidx.compose.ui.platform.LocalConfiguration.current
+    val wide = conf.screenWidthDp >= 840 || (conf.screenWidthDp >= 600 && conf.screenWidthDp > conf.screenHeightDp)
+    val twoPane = conf.screenWidthDp >= 840 && conf.screenHeightDp >= 480
+    val playing by app.player.state.collectAsState()
+    val showPane = twoPane && playing.episodeId != null
+
+    val badgeIcon: @Composable (Tab) -> Unit = { tab ->
+        if (tab.route == "queue" && queueSize.isNotEmpty()) {
+            BadgedBox(badge = { Badge { Text(if (queueSize.size > 99) "99+" else queueSize.size.toString(), fontSize = 10.sp, lineHeight = 10.sp) } }) { Icon(tab.icon, tab.label) }
+        } else Icon(tab.icon, tab.label)
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -155,51 +199,73 @@ private fun AppRoot() {
             snackbarHost = { SnackbarHost(snackbar) },
             topBar = { com.podhaven.app.ui.components.AppTopBar(backStack?.id) { goToTab("home") } },
             bottomBar = {
-                Column {
-                    MiniPlayer(onExpand = { playerOpen = true })
-                    androidx.compose.material3.HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.primary)
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.carbonTwill()) {
-                        TABS.forEach { tab ->
-                            NavigationBarItem(
-                                selected = current == tab.route,
-                                onClick = { goToTab(tab.route) },
-                                icon = {
-                                    if (tab.route == "queue" && queueSize.isNotEmpty()) {
-                                        BadgedBox(badge = { Badge { Text(if (queueSize.size > 99) "99+" else queueSize.size.toString(), fontSize = 10.sp, lineHeight = 10.sp) } }) { Icon(tab.icon, tab.label) }
-                                    } else Icon(tab.icon, tab.label)
-                                },
-                                label = { Text(tab.label) },
-                                colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer),
-                            )
+                if (!wide) {
+                    // Carbon weave drawn over the whole footer (mini player + nav), above their own backgrounds.
+                    Column(Modifier.carbonTwill(overlay = true)) {
+                        MiniPlayer(onExpand = { playerOpen = true })
+                        androidx.compose.material3.HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.primary)
+                        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                            TABS.forEach { tab ->
+                                NavigationBarItem(
+                                    selected = current == tab.route,
+                                    onClick = { goToTab(tab.route) },
+                                    icon = { badgeIcon(tab) },
+                                    label = { Text(tab.label) },
+                                    colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer),
+                                )
+                            }
                         }
                     }
+                } else if (!showPane) {
+                    Column(Modifier.carbonTwill(overlay = true)) { MiniPlayer(onExpand = { playerOpen = true }) }
                 }
             },
         ) { padding ->
-            Column(Modifier.padding(padding)) {
-                OfflineBanner(offline)
-                NavHost(nav, startDestination = "home", modifier = Modifier.fillMaxSize()) {
-                    composable("home") { HomeScreen(openPodcast, onSearch = { goToTab("search") }, onUnavailable, onManageShows = { nav.navigate("shows") },
-                        onPlaylists = { nav.navigate("playlists") }, onOpenPlaylist = { nav.navigate("playlist/$it") }) }
-                    composable("playlists") { PlaylistsScreen(onOpen = { nav.navigate("playlist/$it") }, onBack = { nav.popBackStack() }, showMessage) }
-                    composable("playlist/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
-                        PlaylistScreen(entry.arguments!!.getLong("id"), onBack = { nav.popBackStack() }, onUnavailable, showMessage)
+            androidx.compose.foundation.layout.Row(Modifier.padding(padding).fillMaxSize()) {
+                if (wide) {
+                    androidx.compose.material3.NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.carbonTwill(overlay = true),
+                    ) {
+                        TABS.forEach { tab ->
+                            androidx.compose.material3.NavigationRailItem(
+                                selected = current == tab.route, onClick = { goToTab(tab.route) },
+                                icon = { badgeIcon(tab) }, label = { Text(tab.label) },
+                                colors = androidx.compose.material3.NavigationRailItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer),
+                            )
+                        }
                     }
-                    composable("search") { SearchScreen(openPodcast, showMessage) }
-                    composable("queue") { QueueScreen(onUnavailable) }
-                    composable("downloads") { DownloadsScreen(onUnavailable) }
-                    composable("settings") { SettingsScreen(showMessage, onManageShows = { nav.navigate("shows") }, onStats = { nav.navigate("stats") }) }
-                    composable("stats") { StatsScreen(onBack = { nav.popBackStack() }) }
-                    composable("shows") { ManageShowsScreen(openPodcast, onBack = { nav.popBackStack() }, showMessage) }
-                    composable("podcast/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
-                        PodcastScreen(entry.arguments!!.getLong("id"), onBack = { nav.popBackStack() }, onUnavailable, showMessage)
-                    }
+                    androidx.compose.material3.VerticalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.primary)
+                }
+                Column(Modifier.weight(1f)) {
+                    OfflineBanner(offline)
+                        NavHost(nav, startDestination = "home", modifier = Modifier.fillMaxSize()) {
+                            composable("home") { HomeScreen(openPodcast, onSearch = { goToTab("search") }, onUnavailable, onManageShows = { nav.navigate("shows") },
+                                onPlaylists = { nav.navigate("playlists") }, onOpenPlaylist = { nav.navigate("playlist/$it") }) }
+                            composable("playlists") { PlaylistsScreen(onOpen = { nav.navigate("playlist/$it") }, onBack = { nav.popBackStack() }, showMessage) }
+                            composable("playlist/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+                                PlaylistScreen(entry.arguments!!.getLong("id"), onBack = { nav.popBackStack() }, onUnavailable, showMessage)
+                            }
+                            composable("search") { SearchScreen(openPodcast, showMessage) }
+                            composable("queue") { QueueScreen(onUnavailable) }
+                            composable("downloads") { DownloadsScreen(onUnavailable) }
+                            composable("settings") { SettingsScreen(showMessage, onManageShows = { nav.navigate("shows") }, onStats = { nav.navigate("stats") }) }
+                            composable("stats") { StatsScreen(onBack = { nav.popBackStack() }) }
+                            composable("shows") { ManageShowsScreen(openPodcast, onBack = { nav.popBackStack() }, showMessage) }
+                            composable("podcast/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+                                PodcastScreen(entry.arguments!!.getLong("id"), onBack = { nav.popBackStack() }, onUnavailable, showMessage)
+                            }
+                        }
+                }
+                if (showPane) {
+                    androidx.compose.material3.VerticalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.primary)
+                    Box(Modifier.width(400.dp).fillMaxHeight()) { FullPlayer(onClose = {}, embedded = true) }
                 }
             }
         }
 
         AnimatedVisibility(
-            visible = playerOpen,
+            visible = playerOpen && !showPane,
             enter = slideInVertically { it },
             exit = slideOutVertically { it },
         ) {

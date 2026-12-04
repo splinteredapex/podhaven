@@ -210,22 +210,17 @@ fun QueueScreen(onUnavailable: () -> Unit) {
     }
 }
 
-private val FIT_MINUTES = listOf(30, 45, 60, 90, 120, 180)
-
-private fun fitLabel(m: Int) = when {
-    m < 60 -> "$m min"
-    m % 60 == 0 -> "${m / 60} h"
-    else -> "${m / 60}.5 h"
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FitToTimeDialog(onDismiss: () -> Unit, onApply: (targetMs: Long, fill: Boolean, startTimer: Boolean, source: SmartPlaylist?) -> Unit) {
     val app = LocalApp.current
     val sleep by app.sleepTimer.state.collectAsState()
     val timerLeft = (sleep as? SleepState.At)?.let { (it.endsAtMs - System.currentTimeMillis()).coerceAtLeast(0) }
-    // null = use the sleep timer that is already running
-    var minutes by remember { mutableStateOf(if (timerLeft != null) null else 120) }
+    // Use the running sleep timer, or a length picked on the hour / minute wheels.
+    var useTimer by remember { mutableStateOf(timerLeft != null) }
+    var hours by remember { mutableStateOf(2) }
+    var mins by remember { mutableStateOf(0) }
+    val minutes: Int? = if (useTimer) null else hours * 60 + mins
     var fill by remember { mutableStateOf(true) }
     var startTimer by remember { mutableStateOf(true) }
     val playlists by app.db.playlists().observeAll().collectAsState(emptyList())
@@ -237,13 +232,19 @@ private fun FitToTimeDialog(onDismiss: () -> Unit, onApply: (targetMs: Long, fil
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("How long do you want to listen?", style = MaterialTheme.typography.bodyMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (timerLeft != null) {
-                        FilterChip(selected = minutes == null, onClick = { minutes = null },
+                if (timerLeft != null) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = useTimer, onClick = { useTimer = true },
                             label = { Text("Sleep timer (${Format.duration(timerLeft).ifBlank { "<1 min" }})") })
+                        FilterChip(selected = !useTimer, onClick = { useTimer = false }, label = { Text("Choose a time") })
                     }
-                    FIT_MINUTES.forEach { m ->
-                        FilterChip(selected = minutes == m, onClick = { minutes = m }, label = { Text(fitLabel(m)) })
+                }
+                if (!useTimer) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        com.podhaven.app.ui.components.WheelPicker((0..8).toList(), hours, { hours = it }, { "$it" })
+                        Text("h", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 8.dp))
+                        com.podhaven.app.ui.components.WheelPicker((0..55 step 5).toList(), mins, { mins = it }, { "%02d".format(it) })
+                        Text("min", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp))
                     }
                 }
                 FitOption("Trim to fit", "Drop episodes that would start after the time is up.", !fill) { fill = false }
@@ -271,7 +272,7 @@ private fun FitToTimeDialog(onDismiss: () -> Unit, onApply: (targetMs: Long, fil
                 val m = minutes
                 val target = if (m != null) m * 60_000L else timerLeft ?: 0L
                 onApply(target, fill, m != null && startTimer, source)
-            }) { Text("Apply") }
+            }, enabled = minutes != 0) { Text("Apply") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
