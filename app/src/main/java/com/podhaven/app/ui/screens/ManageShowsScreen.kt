@@ -42,6 +42,7 @@ import com.podhaven.app.data.net.Patreon
 import com.podhaven.app.ui.components.Artwork
 import com.podhaven.app.ui.components.EmptyState
 import com.podhaven.app.ui.components.LocalApp
+import com.podhaven.app.ui.components.ScreenHeader
 import com.podhaven.app.ui.components.PatreonTag
 import kotlinx.coroutines.launch
 
@@ -56,12 +57,9 @@ fun ManageShowsScreen(onOpenPodcast: (Long) -> Unit, onBack: () -> Unit, showMes
     val favCount = shows.count { it.autoDownload }
     val list = if (favouritesOnly) shows.filter { it.autoDownload } else shows
 
+    ScreenHeader("Your shows", onBack = onBack)
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-            Text("Your shows", style = MaterialTheme.typography.headlineSmall)
-        }
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !favouritesOnly, onClick = { favouritesOnly = false }, label = { Text("All (${shows.size})") })
             FilterChip(selected = favouritesOnly, onClick = { favouritesOnly = true }, label = { Text("★ Favourites ($favCount)") })
         }

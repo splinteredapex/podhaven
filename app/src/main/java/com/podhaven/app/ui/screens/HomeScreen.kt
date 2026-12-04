@@ -40,6 +40,7 @@ import com.podhaven.app.ui.components.Artwork
 import com.podhaven.app.ui.components.EmptyState
 import com.podhaven.app.ui.components.EpisodeRow
 import com.podhaven.app.ui.components.LocalApp
+import com.podhaven.app.ui.components.ScreenHeader
 import com.podhaven.app.ui.components.SectionHeader
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Icon as M3Icon
@@ -66,6 +67,8 @@ fun HomeScreen(
     val episodes = if (showDownloadedOnly) latest.filter { it.episode.isDownloaded } else latest
     val resume = if (isOffline) inProgress.filter { it.episode.isDownloaded } else inProgress
 
+    ScreenHeader("Library")
+
     if (shows?.isEmpty() == true) {
         EmptyState(Icons.Rounded.Search, "No shows yet", "Search Apple Podcasts or paste an RSS link to subscribe.") {
             Button(onClick = onSearch, modifier = Modifier.padding(top = 8.dp)) { Text("Find podcasts") }
@@ -79,7 +82,6 @@ fun HomeScreen(
         modifier = Modifier.fillMaxSize(),
     ) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-            item { Text("Library", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(16.dp, 16.dp, 16.dp, 0.dp)) }
 
             if (resume.isNotEmpty()) {
                 item { SectionHeader("Continue listening") }

@@ -61,6 +61,7 @@ import com.podhaven.app.ui.Format
 import com.podhaven.app.ui.components.EmptyState
 import com.podhaven.app.ui.components.EpisodeRow
 import com.podhaven.app.ui.components.LocalApp
+import com.podhaven.app.ui.components.ScreenHeader
 import com.podhaven.app.ui.components.SectionHeader
 import kotlinx.coroutines.launch
 
@@ -76,16 +77,12 @@ fun PlaylistsScreen(onOpen: (Long) -> Unit, onBack: () -> Unit, showMessage: (St
     var editing by remember { mutableStateOf<SmartPlaylist?>(null) }
     LaunchedEffect(saved.size, shows.size) { suggestions = app.playlists.suggestions() }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-        item {
-            Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-                Text("Playlists", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                TextButton(onClick = { editing = SmartPlaylist(name = "") }) {
-                    Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("New")
-                }
-            }
+    ScreenHeader("Playlists", onBack = onBack) {
+        TextButton(onClick = { editing = SmartPlaylist(name = "") }) {
+            Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("New")
         }
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)) {
         item {
             Text("Smart playlists fill themselves from rules and stay up to date as new episodes arrive.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -174,18 +171,13 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit, onUnavailable: () -> Unit, show
     val pl = p ?: return
     val eps by remember(pl) { app.playlists.matches(pl) }.collectAsState(emptyList())
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-        item {
-            Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = { editing = true }) { Icon(Icons.Rounded.Edit, "Edit rules") }
-                IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.Delete, "Delete playlist") }
-            }
-        }
+    ScreenHeader(pl.name, onBack = onBack) {
+        IconButton(onClick = { editing = true }) { Icon(Icons.Rounded.Edit, "Edit rules") }
+        IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.Delete, "Delete playlist") }
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)) {
         item {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(pl.name, style = MaterialTheme.typography.headlineSmall)
                 Text(app.playlists.describe(pl, shows.associate { it.id to it.title }), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("${eps.size} episodes · ${Format.duration(eps.sumOf { app.repo.remainingMs(it) }).ifBlank { "0 min" }}",

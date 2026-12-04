@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.podhaven.app.data.prefs.AppSettings
 import com.podhaven.app.data.prefs.ThemeMode
 import com.podhaven.app.ui.components.LocalApp
+import com.podhaven.app.ui.components.ScreenHeader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -68,8 +69,8 @@ fun SettingsScreen(showMessage: (String) -> Unit, onManageShows: () -> Unit, onS
         }
     }
 
+    ScreenHeader("Settings")
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        Text("Settings", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(16.dp))
 
         Group("Appearance")
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {

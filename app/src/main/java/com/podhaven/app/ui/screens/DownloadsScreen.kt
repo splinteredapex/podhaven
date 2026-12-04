@@ -27,6 +27,7 @@ import com.podhaven.app.ui.Format
 import com.podhaven.app.ui.components.EmptyState
 import com.podhaven.app.ui.components.EpisodeRow
 import com.podhaven.app.ui.components.LocalApp
+import com.podhaven.app.ui.components.ScreenHeader
 import com.podhaven.app.ui.components.SectionHeader
 import kotlinx.coroutines.launch
 
@@ -41,11 +42,11 @@ fun DownloadsScreen(onUnavailable: () -> Unit) {
     val used = done.sumOf { it.episode.fileSize }
     val cap = settings.storageCapMb.toLong() * 1024 * 1024
 
+    ScreenHeader("Downloads")
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
             Column(Modifier.padding(16.dp)) {
-                Text("Downloads", style = MaterialTheme.typography.headlineMedium)
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (cap > 0) "${Format.bytes(used)} of ${Format.bytes(cap)} used" else "${Format.bytes(used)} used", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                     if (done.any { it.episode.played }) {

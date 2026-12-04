@@ -89,7 +89,7 @@ class MainActivity : ComponentActivity() {
                         else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
                 )
             }
-            CompositionLocalProvider(LocalApp provides app) {
+            CompositionLocalProvider(LocalApp provides app, com.podhaven.app.ui.components.LocalTopBar provides remember { com.podhaven.app.ui.components.TopBarState() }) {
                 PodhavenTheme(settings.theme) { AppRoot() }
             }
         }
@@ -122,12 +122,13 @@ private fun AppRoot() {
     val onUnavailable = { showMessage("Not downloaded. Connect to play it.") }
     androidx.compose.runtime.LaunchedEffect(Unit) { app.player.errors.collect { snackbar.showSnackbar(it, withDismissAction = true) } }
     var update by remember { mutableStateOf<com.podhaven.app.util.UpdateInfo?>(null) }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        val prefs = app.getSharedPreferences("app", android.content.Context.MODE_PRIVATE)
-        val last = prefs.getLong("update_checked", 0)
-        if (System.currentTimeMillis() - last > 20 * 3_600_000L && !app.connectivity.isOffline) {
-            update = com.podhaven.app.util.Updater.check()
-            prefs.edit().putLong("update_checked", System.currentTimeMillis()).apply()
+    // Check for a new release every time the app is opened or brought back (at most every 2 minutes).
+    var lastCheck by remember { mutableStateOf(0L) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) {
+        val now = System.currentTimeMillis()
+        if (now - lastCheck > 120_000L && !app.connectivity.isOffline && update == null) {
+            lastCheck = now
+            scope.launch { com.podhaven.app.util.Updater.check()?.let { update = it } }
         }
     }
     update?.let { com.podhaven.app.ui.components.UpdateDialog(it) { update = null } }
@@ -146,6 +147,7 @@ private fun AppRoot() {
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
+            topBar = { com.podhaven.app.ui.components.AppTopBar(backStack?.id) { goToTab("home") } },
             bottomBar = {
                 Column {
                     MiniPlayer(onExpand = { playerOpen = true })

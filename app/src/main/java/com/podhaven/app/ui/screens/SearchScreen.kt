@@ -61,6 +61,7 @@ import com.podhaven.app.offline.OfflineReason
 import com.podhaven.app.ui.components.Artwork
 import com.podhaven.app.ui.components.EmptyState
 import com.podhaven.app.ui.components.LocalApp
+import com.podhaven.app.ui.components.ScreenHeader
 import com.podhaven.app.ui.components.SectionHeader
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -112,9 +113,9 @@ fun SearchScreen(onOpenPodcast: (Long) -> Unit, showMessage: (String) -> Unit) {
         }
     }
 
+    ScreenHeader("Discover")
     Column(Modifier.fillMaxSize()) {
-        Text("Discover", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(16.dp, 16.dp, 16.dp, 8.dp))
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = query, onValueChange = { query = it },
                 modifier = Modifier.weight(1f),

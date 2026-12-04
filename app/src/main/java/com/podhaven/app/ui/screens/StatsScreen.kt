@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.podhaven.app.ui.components.EmptyState
 import com.podhaven.app.ui.components.LocalApp
+import com.podhaven.app.ui.components.ScreenHeader
 
 private fun hours(ms: Long): String {
     val min = ms / 60_000
@@ -46,11 +47,8 @@ fun StatsScreen(onBack: () -> Unit) {
     val saved = stats.sumOf { (it.contentMs - it.listenedMs).coerceAtLeast(0) }
     val top = stats.maxOfOrNull { it.listenedMs }?.coerceAtLeast(1) ?: 1
 
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-            Text("Listening stats", style = MaterialTheme.typography.headlineSmall)
-        }
+    ScreenHeader("Listening stats", onBack = onBack)
+    Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
         if (stats.isEmpty()) {
             EmptyState(Icons.Rounded.BarChart, "Nothing yet", "Your listening time builds up here as you play episodes.")
             return@Column

@@ -48,6 +48,7 @@ import com.podhaven.app.ui.Format
 import com.podhaven.app.ui.components.Artwork
 import com.podhaven.app.ui.components.EpisodeRow
 import com.podhaven.app.ui.components.LocalApp
+import com.podhaven.app.ui.components.ScreenHeader
 import kotlinx.coroutines.launch
 
 @Composable
@@ -69,11 +70,7 @@ fun PodcastScreen(podcastId: Long, onBack: () -> Unit, onUnavailable: () -> Unit
         .let { if (hidePlayed) it.filter { e -> !e.episode.played } else it }
         .let { if (offline != OfflineReason.NONE) it.filter { e -> e.episode.isDownloaded } else it }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-        item {
-            Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-                Spacer(Modifier.weight(1f))
+    ScreenHeader(p.title, onBack = onBack) {
                 IconButton(enabled = offline == OfflineReason.NONE, onClick = {
                     scope.launch {
                         runCatching { app.repo.refresh(p) }.onFailure { showMessage("Refresh failed") }
@@ -86,8 +83,8 @@ fun PodcastScreen(podcastId: Long, onBack: () -> Unit, onUnavailable: () -> Unit
                             onClick = { menu = false; scope.launch { episodes.forEach { app.repo.setPlayed(it.episode.id, true) } } })
                     }
                 }
-            }
-        }
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)) {
         item {
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Artwork(p.artworkUrl, 120.dp, corner = 16.dp)

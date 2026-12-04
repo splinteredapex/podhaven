@@ -56,6 +56,7 @@ import com.podhaven.app.ui.Format
 import com.podhaven.app.ui.components.EmptyState
 import com.podhaven.app.ui.components.EpisodeRow
 import com.podhaven.app.ui.components.LocalApp
+import com.podhaven.app.ui.components.ScreenHeader
 import com.podhaven.app.ui.components.SectionHeader
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -93,24 +94,22 @@ fun QueueScreen(onUnavailable: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(16.dp, 16.dp, 8.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Queue", style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    if (list.isEmpty() && nowPlaying == null) "Drag to reorder · swipe to remove"
-                    else "${Format.duration(currentLeftMs + upNextMs).ifBlank { "0 min" }} of listening",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            TextButton(onClick = { fitDialog = true }) {
-                Icon(Icons.Rounded.Bedtime, null, Modifier.padding(end = 4.dp).size(18.dp)); Text("Fit to time")
-            }
-            if (list.isNotEmpty()) TextButton(onClick = {
-                undo = list.map { it.episode.id }; fitNote = "Queue cleared"
-                scope.launch { app.repo.clearQueue() }
-            }) { Text("Clear") }
+    ScreenHeader("Queue") {
+        TextButton(onClick = { fitDialog = true }) {
+            Icon(Icons.Rounded.Bedtime, null, Modifier.padding(end = 4.dp).size(18.dp)); Text("Fit to time")
         }
+        if (list.isNotEmpty()) TextButton(onClick = {
+            undo = list.map { it.episode.id }; fitNote = "Queue cleared"
+            scope.launch { app.repo.clearQueue() }
+        }) { Text("Clear") }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Text(
+            if (list.isEmpty() && nowPlaying == null) "Drag to reorder · swipe to remove"
+            else "${Format.duration(currentLeftMs + upNextMs).ifBlank { "0 min" }} of listening · drag to reorder · swipe to remove",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(16.dp, 10.dp, 16.dp, 4.dp),
+        )
 
         fitNote?.let { note ->
             Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium,
