@@ -98,7 +98,14 @@ class PodhavenApp : Application(), coil3.SingletonImageLoader.Factory {
                     .directory(okio.Path.Companion.run { cacheDir.resolve("artwork").absolutePath.toPath() })
                     .maxSizeBytes(80L * 1024 * 1024).build()
             }
-            .components { add(coil3.network.okhttp.OkHttpNetworkFetcherFactory(callFactory = { com.podhaven.app.data.net.Http.client })) }
+            .components {
+                add(coil3.network.okhttp.OkHttpNetworkFetcherFactory(callFactory = {
+                    com.podhaven.app.data.net.Http.client.newBuilder()
+                        .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 32; maxRequestsPerHost = 12 })
+                        .build()
+                }))
+            }
+            .eventListener(ArtworkTimingListener)
             .build()
 
     /** Removes leftovers: downloaded files no episode points to, old update APKs, old log exports. */
@@ -111,4 +118,19 @@ class PodhavenApp : Application(), coil3.SingletonImageLoader.Factory {
         java.io.File(cacheDir, "updates").listFiles()?.forEach { freed += it.length(); it.delete() }
         if (freed > 0) com.podhaven.app.util.AppLog.i("Storage", "Cleaned ${freed / 1024} KB of leftovers")
     }
+}
+
+/** Logs artwork loads that fail or take over 3 s, so slow-image reports can be diagnosed from the log. */
+private object ArtworkTimingListener : coil3.EventListener() {
+    private val started = java.util.concurrent.ConcurrentHashMap<coil3.request.ImageRequest, Long>()
+    override fun onStart(request: coil3.request.ImageRequest) { started[request] = System.currentTimeMillis() }
+    override fun onSuccess(request: coil3.request.ImageRequest, result: coil3.request.SuccessResult) {
+        val ms = started.remove(request)?.let { System.currentTimeMillis() - it } ?: return
+        if (ms > 3_000) com.podhaven.app.util.AppLog.w("Artwork", "Slow ${ms} ms (${result.dataSource}) ${com.podhaven.app.util.AppLog.url(request.data.toString())}")
+    }
+    override fun onError(request: coil3.request.ImageRequest, result: coil3.request.ErrorResult) {
+        started.remove(request)
+        com.podhaven.app.util.AppLog.w("Artwork", "Failed ${com.podhaven.app.util.AppLog.url(request.data.toString())}", result.throwable)
+    }
+    override fun onCancel(request: coil3.request.ImageRequest) { started.remove(request) }
 }

@@ -73,6 +73,8 @@ import com.podhaven.app.ui.screens.SearchScreen
 import com.podhaven.app.ui.screens.SettingsScreen
 import com.podhaven.app.ui.theme.PodhavenTheme
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 class MainActivity : ComponentActivity() {
     private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -185,8 +187,10 @@ private fun AppRoot() {
     val conf = androidx.compose.ui.platform.LocalConfiguration.current
     val wide = conf.screenWidthDp >= 840 || (conf.screenWidthDp >= 600 && conf.screenWidthDp > conf.screenHeightDp)
     val twoPane = conf.screenWidthDp >= 840 && conf.screenHeightDp >= 480
-    val playing by app.player.state.collectAsState()
-    val showPane = twoPane && playing.episodeId != null
+    // Only "is something loaded?" matters here. Reading the full player state (position ticks twice a second)
+    // would recompose the whole app while playing, which made Discover sluggish in 1.6.0.
+    val hasEpisode by remember { app.player.state.map { it.episodeId != null }.distinctUntilChanged() }.collectAsState(false)
+    val showPane = twoPane && hasEpisode
 
     val badgeIcon: @Composable (Tab) -> Unit = { tab ->
         if (tab.route == "queue" && queueSize.isNotEmpty()) {

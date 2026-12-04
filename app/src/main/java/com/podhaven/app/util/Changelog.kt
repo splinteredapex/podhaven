@@ -3,6 +3,11 @@ package com.podhaven.app.util
 /** In-app release notes, shown once after updating ("What's new"). Newest first. */
 object Changelog {
     val notes: Map<String, String> = linkedMapOf(
+        "1.6.1" to """
+            • Much faster Discover and artwork loading
+            • Smoother app while an episode is playing
+            • Slow artwork loads are now recorded in the app log
+        """.trimIndent(),
         "1.6.0" to """
             • Chapters: tap the chapter chip in the player to jump around (Podcasting 2.0 and ID3 chapters)
             • Timestamps in show notes are tappable and jump straight to that moment

@@ -69,6 +69,7 @@ class AppleDirectory(private val country: String = "GB") : PodcastDirectory {
     override suspend fun top(genreId: Int?): List<SearchResult> = withContext(Dispatchers.IO) {
         val key = genreId ?: 0
         synchronized(topCache) { topCache[key] }?.let { return@withContext it }
+        val t0 = System.currentTimeMillis()
         val genre = if (genreId != null) "/genre=$genreId" else ""
         val chart = JSONObject(get("https://itunes.apple.com/${country.lowercase()}/rss/toppodcasts/limit=100$genre/json"))
         val entries = chart.optJSONObject("feed")?.optJSONArray("entry") ?: return@withContext emptyList()
@@ -89,6 +90,7 @@ class AppleDirectory(private val country: String = "GB") : PodcastDirectory {
         }.toMap()
         val result = ids.mapNotNull { byId[it] }.distinctBy { it.feedUrl }
         if (result.isNotEmpty()) synchronized(topCache) { topCache[key] = result }
+        com.podhaven.app.util.AppLog.i("Directory", "Top chart genre=${genreId ?: "all"}: ${result.size} shows in ${System.currentTimeMillis() - t0} ms")
         result
     }
 
