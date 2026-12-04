@@ -61,6 +61,10 @@ interface EpisodeDao {
     @Query("SELECT COUNT(*) FROM episodes WHERE podcastId = :podcastId")
     fun observeTotalForPodcast(podcastId: Long): Flow<Int>
 
+    /** Shows with at least one downloaded episode: the ones still usable offline. */
+    @Query("SELECT DISTINCT podcastId FROM episodes WHERE downloadState = 3")
+    fun observeShowsWithDownloads(): Flow<List<Long>>
+
     @Query("UPDATE episodes SET played = 1, positionMs = 0 WHERE podcastId = :podcastId AND played = 0")
     suspend fun markAllPlayed(podcastId: Long)
 

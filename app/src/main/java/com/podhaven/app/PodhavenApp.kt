@@ -76,6 +76,7 @@ class PodhavenApp : Application(), coil3.SingletonImageLoader.Factory {
             settingsState.map { it.forceOffline }.stateIn(appScope, SharingStarted.Eagerly, initial.forceOffline),
             appScope,
         )
+        com.podhaven.app.data.net.Http.onConnectionFailure = { connectivity.checkReachable() }
         downloads = Downloads(this, db, settings, nowPlayingId)
         night.start()
 

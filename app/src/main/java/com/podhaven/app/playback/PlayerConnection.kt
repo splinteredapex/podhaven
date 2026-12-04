@@ -82,7 +82,19 @@ class PlayerConnection(private val app: PodhavenApp) {
         )
     }
 
+    /** Shows a message in the app (used by the playback service too). */
+    fun notify(msg: String) { _errors.tryEmit(msg) }
+
+    /** Offline and not downloaded: say so straight away instead of spinning on a connection that isn't there. */
+    private suspend fun blockedOffline(episodeId: Long?): Boolean {
+        if (episodeId == null || !app.connectivity.isOffline) return false
+        val downloaded = app.db.episodes().get(episodeId)?.isDownloaded == true
+        if (!downloaded) notify(OFFLINE_MSG)
+        return !downloaded
+    }
+
     fun play(episodeId: Long) = scope.launch {
+        if (blockedOffline(episodeId)) return@launch
         val c = get()
         if (c.currentMediaItem?.mediaId == episodeId.toString()) {
             if (c.playbackState == Player.STATE_IDLE) c.prepare()
@@ -96,6 +108,7 @@ class PlayerConnection(private val app: PodhavenApp) {
 
     /** Plays an episode from a given point (timestamps in show notes, chapters). */
     fun playAt(episodeId: Long, ms: Long) = scope.launch {
+        if (blockedOffline(episodeId)) return@launch
         val c = get()
         if (c.currentMediaItem?.mediaId == episodeId.toString()) { c.seekTo(ms); c.play(); return@launch }
         c.setMediaItem(MediaItem.Builder().setMediaId(episodeId.toString()).build(), ms)
@@ -107,6 +120,7 @@ class PlayerConnection(private val app: PodhavenApp) {
     fun togglePlay() = scope.launch {
         val c = get()
         if (c.playWhenReady && c.playbackState != Player.STATE_ENDED) c.pause() else {
+            if (blockedOffline(c.currentMediaItem?.mediaId?.toLongOrNull())) return@launch
             if (c.playbackState == Player.STATE_IDLE) c.prepare()
             c.play()
         }
@@ -130,6 +144,8 @@ class PlayerConnection(private val app: PodhavenApp) {
         }
     }
 }
+
+internal const val OFFLINE_MSG = "You're offline and this episode isn't downloaded."
 
 /** Plain-English reason for a playback failure. */
 internal fun playbackReason(e: androidx.media3.common.PlaybackException): String {

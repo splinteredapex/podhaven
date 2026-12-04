@@ -17,8 +17,14 @@ data class Chapter(val startMs: Long, val title: String)
 object Chapters {
     private val cache = HashMap<Long, List<Chapter>>()
 
-    suspend fun forEpisode(ep: Episode): List<Chapter> = withContext(Dispatchers.IO) {
+    /** [online] false: only reads the downloaded file, never the network (and doesn't cache an empty answer). */
+    suspend fun forEpisode(ep: Episode, online: Boolean = true): List<Chapter> = withContext(Dispatchers.IO) {
         synchronized(cache) { cache[ep.id] }?.let { return@withContext it }
+        if (!online) {
+            val local = ep.localPath?.let(::File)?.takeIf { ep.isDownloaded && it.exists() } ?: return@withContext emptyList()
+            return@withContext runCatching { fromId3(ep) }.getOrDefault(emptyList()).filter { it.title.isNotBlank() }.sortedBy { it.startMs }
+                .also { if (it.isNotEmpty() && local.exists()) synchronized(cache) { cache[ep.id] = it } }
+        }
         val list = runCatching { ep.chaptersUrl?.let { fromJson(it) } }.onFailure { AppLog.w("Chapters", "JSON failed", it) }.getOrNull()
             ?.takeIf { it.isNotEmpty() }
             ?: runCatching { fromId3(ep) }.onFailure { AppLog.w("Chapters", "ID3 failed", it) }.getOrNull()
@@ -29,7 +35,7 @@ object Chapters {
     }
 
     private fun fromJson(url: String): List<Chapter> {
-        Http.client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+        Http.quick.newCall(Request.Builder().url(url).build()).execute().use { r ->
             if (!r.isSuccessful) error("HTTP ${r.code}")
             val arr = JSONObject(r.body!!.string()).optJSONArray("chapters") ?: return emptyList()
             return (0 until arr.length()).mapNotNull { i ->
@@ -59,7 +65,7 @@ object Chapters {
     }
 
     private fun range(url: String, from: Long, to: Long): ByteArray? =
-        Http.client.newCall(Request.Builder().url(url).header("Range", "bytes=$from-$to").build()).execute().use { r ->
+        Http.quick.newCall(Request.Builder().url(url).header("Range", "bytes=$from-$to").build()).execute().use { r ->
             if (r.code != 206) return null
             r.body?.byteStream()?.use { it.readNBytesCompat((to - from + 1).toInt()) }
         }

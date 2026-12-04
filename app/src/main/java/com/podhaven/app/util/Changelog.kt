@@ -3,6 +3,13 @@ package com.podhaven.app.util
 /** In-app release notes, shown once after updating ("What's new"). Newest first. */
 object Changelog {
     val notes: Map<String, String> = linkedMapOf(
+        "1.7.1" to """
+            • Offline never hangs: if the connection is dead (even when the phone says it's connected), Podhaven switches to your downloads within seconds
+            • Shows with nothing downloaded are greyed out in Library while offline
+            • Streams that lose connection pause with a message instead of spinning
+            • Offline, the queue skips to the next downloaded episode
+            • Shorter network timeouts everywhere, and faster refresh (4 shows at a time)
+        """.trimIndent(),
         "1.7.0" to """
             • Night mode: comes on automatically from 22:00 to 07:00 (change the times in Settings > Night mode)
             • At night Podhaven drops to a set volume, then puts your daytime volume back in the morning

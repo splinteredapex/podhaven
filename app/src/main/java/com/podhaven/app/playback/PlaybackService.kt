@@ -77,7 +77,7 @@ class PlaybackService : MediaLibraryService() {
                     dataSource,
                     // Lets resume positions work instantly in MP3s with no seek table (common in podcasts).
                     androidx.media3.extractor.DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true),
-                ),
+                ).setLoadErrorHandlingPolicy(QuickGiveUpPolicy),
             )
             // Start after 1 s of audio instead of 2.5 s; speech streams don't need a bigger cushion.
             .setLoadControl(
@@ -126,6 +126,10 @@ class PlaybackService : MediaLibraryService() {
         }
         scope.launch {
             app.settingsState.map { it.volumeBoost }.distinctUntilChanged().collect { applyBoost(it) }
+        }
+        // Went offline mid-stream: if it's already stalled, pause now; otherwise it plays what's buffered, then pauses.
+        scope.launch {
+            app.connectivity.offlineReason.collect { if (player.playbackState == Player.STATE_BUFFERING) pauseIfStreamingOffline() }
         }
         scope.launch { app.volumePct.collect { if (app.sleepTimer.state.value !is SleepState.At) player.volume = Volume.gain(it) } }
     }
@@ -180,6 +184,7 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onPlaybackStateChanged(state: Int) {
             if (state == Player.STATE_ENDED) onEpisodeEnded()
+            if (state == Player.STATE_BUFFERING) pauseIfStreamingOffline()
         }
 
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -188,12 +193,14 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onPlayerError(error: PlaybackException) {
             savePosition()
+            // Network errors: check whether the connection itself is dead, so the app switches to downloads.
+            if (error.errorCode in 2000..2999) app.connectivity.checkReachable()
             com.podhaven.app.util.AppLog.e("Playback",
                 "Error ${error.errorCodeName} on #$currentId ${com.podhaven.app.util.AppLog.url(player.currentMediaItem?.localConfiguration?.uri?.toString())}", error)
             // Expired signed link (Patreon etc.): refresh the feed once and resume from the same spot.
             val id = currentId ?: return
             val code = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode ?: return
-            if (!Patreon.isExpiredLink(code) || linkRetriedFor == id) return
+            if (!Patreon.isExpiredLink(code) || linkRetriedFor == id || app.connectivity.isOffline) return
             linkRetriedFor = id
             val pos = player.currentPosition
             scope.launch {
@@ -205,6 +212,14 @@ class PlaybackService : MediaLibraryService() {
                 player.play()
             }
         }
+    }
+
+    /** Streaming and the connection is gone: pause with a clear message instead of buffering forever. */
+    private fun pauseIfStreamingOffline() {
+        val uri = player.currentMediaItem?.localConfiguration?.uri ?: return
+        if (uri.scheme == "file" || !app.connectivity.isOffline || !player.playWhenReady) return
+        player.pause()
+        app.player.notify("Connection lost, so this streamed episode is paused. Downloaded episodes still play.")
     }
 
     private fun startTicking() {
@@ -285,9 +300,13 @@ class PlaybackService : MediaLibraryService() {
             app.downloads.applyStorageRules()
             if (sleepAtEnd) { app.sleepTimer.cancel(); return@launch }
             if (!app.settingsState.value.autoPlayQueue) return@launch
-            val next = app.repo.popQueue() ?: return@launch
+            // Offline: skip past queued episodes that aren't downloaded (they stay in the queue for later).
+            val ids = app.db.queue().ids()
+            val next = ids.firstOrNull { qid ->
+                !app.connectivity.isOffline || app.db.episodes().get(qid)?.isDownloaded == true
+            } ?: return@launch
+            app.repo.removeFromQueue(next)
             val item = app.db.episodes().getWithPodcast(next) ?: return@launch
-            if (app.connectivity.isOffline && !item.episode.isDownloaded) return@launch
             player.setMediaItem(MediaItems.episode(item), item.episode.positionMs)
             player.prepare()
             player.play()
@@ -392,8 +411,9 @@ class PlaybackService : MediaLibraryService() {
         override fun onPlaybackResumption(
             mediaSession: MediaSession, controller: MediaSession.ControllerInfo,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
-            val last = app.db.episodes().recent().firstOrNull { !it.episode.played }
-                ?: app.db.queue().list().firstOrNull()
+            val off = app.connectivity.isOffline
+            val last = app.db.episodes().recent().firstOrNull { !it.episode.played && (!off || it.episode.isDownloaded) }
+                ?: app.db.queue().list().firstOrNull { !off || it.episode.isDownloaded }
                 ?: throw UnsupportedOperationException("Nothing to resume")
             MediaSession.MediaItemsWithStartPosition(listOf(MediaItems.episode(last)), 0, last.episode.positionMs)
         }
@@ -402,5 +422,13 @@ class PlaybackService : MediaLibraryService() {
             val id = item.mediaId.toLongOrNull() ?: return@mapNotNull null
             app.db.episodes().getWithPodcast(id)?.let(MediaItems::episode)
         }
+    }
+}
+
+/** Retries a failed stream 3 times, 1 s apart, then reports the error (default can keep retrying for minutes). */
+private object QuickGiveUpPolicy : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(3) {
+    override fun getRetryDelayMsFor(info: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+        val base = super.getRetryDelayMsFor(info)
+        return if (base == androidx.media3.common.C.TIME_UNSET) base else 1_000
     }
 }

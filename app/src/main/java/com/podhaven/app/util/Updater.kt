@@ -26,7 +26,7 @@ object Updater {
             // Cache-buster: GitHub's CDN otherwise serves a copy up to 5 minutes old.
             val url = "$MANIFEST_URL?t=${System.currentTimeMillis() / 60_000}"
             AppLog.i("Update", "Checking $MANIFEST_URL")
-            Http.client.newCall(Request.Builder().url(url).header("Cache-Control", "no-cache").build()).execute().use { r ->
+            Http.quick.newCall(Request.Builder().url(url).header("Cache-Control", "no-cache").build()).execute().use { r ->
                 if (!r.isSuccessful) { AppLog.w("Update", "Manifest HTTP ${r.code}"); return@withContext null }
                 val o = JSONObject(r.body!!.string())
                 val info = UpdateInfo(o.getInt("versionCode"), o.getString("versionName"), o.getString("apk"), o.optString("notes"))

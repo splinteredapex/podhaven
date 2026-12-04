@@ -41,7 +41,7 @@ object FeedParser {
                 etag?.let { header("If-None-Match", it) }
                 lastModified?.let { header("If-Modified-Since", it) }
             }.build()
-            Http.client.newCall(req).execute().use { r ->
+            Http.feeds.newCall(req).execute().use { r ->
                 if (r.code == 304) {
                     com.podhaven.app.util.AppLog.i("Feed", "Unchanged ${com.podhaven.app.util.AppLog.url(url)}")
                     return@withContext FetchResult(null, etag, lastModified)
@@ -59,7 +59,7 @@ object FeedParser {
 
     suspend fun fetch(url: String): ParsedFeed = withContext(Dispatchers.IO) {
         try {
-            Http.client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            Http.feeds.newCall(Request.Builder().url(url).build()).execute().use { r ->
                 if (!r.isSuccessful) error("Feed returned HTTP ${r.code}")
                 parse(r.body!!.byteStream()).also {
                     com.podhaven.app.util.AppLog.i("Feed", "OK ${com.podhaven.app.util.AppLog.url(url)}: ${it.episodes.size} episodes")

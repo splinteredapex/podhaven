@@ -22,6 +22,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +48,15 @@ fun Artwork(url: String?, size: Dp, modifier: Modifier = Modifier, corner: Dp = 
     ) {
         Icon(Icons.Rounded.Podcasts, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(size / 2.5f))
         if (url != null) {
-            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            // Offline: only use artwork already saved on the phone, never wait on the network.
+            val offline = LocalApp.current.connectivity.offlineReason.collectAsState().value != OfflineReason.NONE
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val model = remember(url, offline) {
+                coil3.request.ImageRequest.Builder(ctx).data(url)
+                    .networkCachePolicy(if (offline) coil3.request.CachePolicy.DISABLED else coil3.request.CachePolicy.ENABLED)
+                    .build()
+            }
+            AsyncImage(model = model, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
     }
 }
@@ -70,6 +80,7 @@ fun OfflineBanner(reason: OfflineReason) {
                 when (reason) {
                     OfflineReason.AIRPLANE -> "Aeroplane mode: offline, showing downloads"
                     OfflineReason.MANUAL -> "Offline mode on: showing downloads"
+                    OfflineReason.UNREACHABLE -> "Connection isn't working: showing downloads"
                     else -> "No connection: showing downloads"
                 },
                 style = MaterialTheme.typography.labelLarge,

@@ -185,6 +185,17 @@ fun PodcastScreen(podcastId: Long, onBack: () -> Unit, onUnavailable: () -> Unit
             }
         }
         items(rows, key = { it.episode.id }, contentType = { "episode" }) { EpisodeRow(it, showPodcast = false, onUnavailable = onUnavailable) }
+        if (rows.isEmpty() && shown != null) item(key = "empty") {
+            Text(
+                when {
+                    downloadedOnly -> "You're offline and nothing from this show is downloaded. Connect to see and play its episodes."
+                    hidePlayed -> "No unplayed episodes."
+                    else -> "No episodes yet."
+                },
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(16.dp),
+            )
+        }
         if (rows.size < matching) item(key = "more") {
             androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                 androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)

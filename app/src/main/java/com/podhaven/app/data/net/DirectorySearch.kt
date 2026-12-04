@@ -98,7 +98,7 @@ class AppleDirectory(private val country: String = "GB") : PodcastDirectory {
         runCatching { java.time.Instant.parse(o.optString("releaseDate")).toEpochMilli() }.getOrDefault(0L)
 
     private fun get(url: String): String {
-        Http.client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+        Http.quick.newCall(Request.Builder().url(url).build()).execute().use { r ->
             if (!r.isSuccessful) {
                 com.podhaven.app.util.AppLog.w("Directory", "HTTP ${r.code} ${com.podhaven.app.util.AppLog.url(url)}")
                 error("Directory returned HTTP ${r.code}")

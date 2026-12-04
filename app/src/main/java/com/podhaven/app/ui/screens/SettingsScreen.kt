@@ -138,7 +138,8 @@ fun SettingsScreen(showMessage: (String) -> Unit, onManageShows: () -> Unit, onS
         Group("Updates")
         var checking by remember { mutableStateOf(false) }
         Action("Check for updates", if (checking) "Checking…" else "Installed: ${com.podhaven.app.BuildConfig.VERSION_NAME}") {
-            if (!checking) { checking = true; scope.launch {
+            if (app.connectivity.isOffline) showMessage("You're offline. Connect to check for updates.")
+            else if (!checking) { checking = true; scope.launch {
                 val u = com.podhaven.app.util.Updater.check(); checking = false
                 app.availableUpdate.value = u
                 if (u == null) showMessage("You're on the latest version") else app.showUpdatePrompt.value = true

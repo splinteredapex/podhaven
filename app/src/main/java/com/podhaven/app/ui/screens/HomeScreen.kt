@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.work.WorkInfo
@@ -65,6 +66,7 @@ fun HomeScreen(
     val refreshing = refreshInfo.any { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED }
 
     val isOffline = offline != OfflineReason.NONE
+    val withDownloads by remember { app.db.episodes().observeShowsWithDownloads() }.collectAsState(emptyList())
     val showDownloadedOnly = downloadedOnly || isOffline
     val episodes = if (showDownloadedOnly) latest.filter { it.episode.isDownloaded } else latest
     val resume = if (isOffline) inProgress.filter { it.episode.isDownloaded } else inProgress
@@ -75,6 +77,7 @@ fun HomeScreen(
     ScreenHeader("Library") {
         androidx.compose.material3.IconButton(onClick = {
             if (update != null) app.showUpdatePrompt.value = true
+            else if (isOffline) android.widget.Toast.makeText(app, "You're offline. Connect to check for updates.", android.widget.Toast.LENGTH_SHORT).show()
             else if (!checking) { checking = true; homeScope.launch {
                 val u = com.podhaven.app.util.Updater.check()
                 app.availableUpdate.value = u
@@ -125,8 +128,13 @@ fun HomeScreen(
             item { SectionHeader("Your shows") { androidx.compose.material3.TextButton(onClick = onManageShows) { Text("Manage") } } }
             item {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(shows.orEmpty(), key = { it.id }) { p ->
-                        Column(Modifier.width(112.dp).clickable { onOpenPodcast(p.id) }) {
+                    // Offline: shows with downloads come first; the rest are greyed out.
+                    val ordered = if (isOffline) shows.orEmpty().sortedBy { it.id !in withDownloads } else shows.orEmpty()
+                    items(ordered, key = { it.id }) { p ->
+                        val usable = !isOffline || p.id in withDownloads
+                        Column(Modifier.width(112.dp).alpha(if (usable) 1f else 0.35f).clickable {
+                            if (usable) onOpenPodcast(p.id) else onUnavailable()
+                        }) {
                             Box {
                                 Artwork(p.artworkUrl, 112.dp, corner = 14.dp)
                                 if (p.autoDownload) {

@@ -137,7 +137,7 @@ fun FullPlayer(onClose: () -> Unit, embedded: Boolean = false) {
     var sleepMenu by remember { mutableStateOf(false) }
     var chapterSheet by remember { mutableStateOf(false) }
     val chapters by androidx.compose.runtime.produceState(emptyList<com.podhaven.app.playback.Chapter>(), ep?.episode?.id) {
-        value = ep?.episode?.let { com.podhaven.app.playback.Chapters.forEpisode(it) } ?: emptyList()
+        value = ep?.episode?.let { com.podhaven.app.playback.Chapters.forEpisode(it, online = !app.connectivity.isOffline) } ?: emptyList()
     }
     val currentChapter = chapters.lastOrNull { it.startMs <= ui.positionMs }
 
