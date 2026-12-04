@@ -1,0 +1,189 @@
+package com.podhaven.app.data.repo
+
+import com.podhaven.app.data.db.AppDatabase
+import com.podhaven.app.data.db.Episode
+import com.podhaven.app.data.db.EpisodeWithPodcast
+import com.podhaven.app.data.db.Podcast
+import com.podhaven.app.data.net.FeedParser
+import com.podhaven.app.data.net.Opml
+import com.podhaven.app.data.net.OpmlFeed
+import com.podhaven.app.data.net.ParsedFeed
+import kotlinx.coroutines.flow.first
+import java.io.InputStream
+
+data class FitResult(val previous: List<Long>, val removed: Int, val added: Int, val totalMs: Long)
+
+class PodcastRepository(private val db: AppDatabase) {
+    private val podcasts = db.podcasts()
+    private val episodes = db.episodes()
+    private val queue = db.queue()
+
+    // ---------- Subscriptions ----------
+
+    /** Subscribes to a feed (or returns the existing show). Returns the podcast id. */
+    suspend fun subscribe(feedUrl: String, fallbackArt: String? = null): Long {
+        val url = normalise(feedUrl)
+        podcasts.byFeed(url)?.let { return it.id }
+        val feed = FeedParser.fetch(url)
+        val id = podcasts.insert(
+            Podcast(
+                feedUrl = url, title = feed.title, author = feed.author, description = feed.description,
+                artworkUrl = feed.artworkUrl ?: fallbackArt, lastRefreshed = System.currentTimeMillis(),
+            ),
+        )
+        val podcastId = if (id > 0) id else podcasts.byFeed(url)!!.id
+        storeEpisodes(podcastId, feed)
+        return podcastId
+    }
+
+    suspend fun unsubscribe(podcastId: Long) = podcasts.delete(podcastId)
+
+    suspend fun setAutoDownload(podcastId: Long, on: Boolean) {
+        podcasts.get(podcastId)?.let { podcasts.update(it.copy(autoDownload = on)) }
+    }
+
+    suspend fun setSpeed(podcastId: Long, speed: Float) {
+        podcasts.get(podcastId)?.let { podcasts.update(it.copy(playbackSpeed = speed)) }
+    }
+
+    suspend fun setKeepLatest(podcastId: Long, n: Int?) {
+        podcasts.get(podcastId)?.let { podcasts.update(it.copy(keepLatest = n)) }
+    }
+
+    /** Refreshes one show. Returns ids of new episodes. */
+    suspend fun refresh(podcast: Podcast): List<Long> {
+        val feed = FeedParser.fetch(podcast.feedUrl)
+        podcasts.update(
+            podcast.copy(
+                title = feed.title, author = feed.author.ifBlank { podcast.author },
+                description = feed.description, artworkUrl = feed.artworkUrl ?: podcast.artworkUrl,
+                lastRefreshed = System.currentTimeMillis(),
+            ),
+        )
+        return storeEpisodes(podcast.id, feed)
+    }
+
+    private suspend fun storeEpisodes(podcastId: Long, feed: ParsedFeed): List<Long> {
+        val known = episodes.guidsFor(podcastId).toHashSet()
+        val (existing, fresh) = feed.episodes.partition { it.guid in known }
+        existing.forEach { episodes.updateMeta(podcastId, it.guid, it.title, it.description, it.audioUrl, it.durationMs) }
+        val rows = fresh.map {
+            Episode(
+                podcastId = podcastId, guid = it.guid, title = it.title, description = it.description,
+                audioUrl = it.audioUrl, artworkUrl = it.artworkUrl, pubDate = it.pubDate,
+                durationMs = it.durationMs, fileSize = it.fileSize,
+            )
+        }
+        return episodes.insertAll(rows).filter { it > 0 }
+    }
+
+    // ---------- Queue ----------
+
+    suspend fun playNext(episodeId: Long) {
+        val ids = queue.ids().filter { it != episodeId }
+        queue.replace(listOf(episodeId) + ids)
+    }
+
+    suspend fun addToQueue(episodeId: Long) {
+        val ids = queue.ids()
+        if (episodeId !in ids) queue.replace(ids + episodeId)
+    }
+
+    suspend fun removeFromQueue(episodeId: Long) = queue.remove(episodeId)
+
+    suspend fun reorderQueue(ids: List<Long>) = queue.replace(ids)
+
+    suspend fun clearQueue() = queue.clear()
+
+    /** Replaces the queue with these episodes; returns the first one to play now. */
+    suspend fun playAll(ids: List<Long>): Long? {
+        val first = ids.firstOrNull() ?: return null
+        queue.replace(ids.drop(1))
+        return first
+    }
+
+    suspend fun addAllToQueue(ids: List<Long>) {
+        val cur = queue.ids()
+        queue.replace(cur + ids.filter { it !in cur })
+    }
+
+    /** Listening time left in an episode at its show's speed. Unknown lengths are estimated from file size, else 45 min. */
+    fun remainingMs(item: EpisodeWithPodcast): Long {
+        val e = item.episode
+        val dur = when {
+            e.durationMs > 0 -> e.durationMs
+            e.fileSize > 0 -> e.fileSize * 8 / 128   // ~128 kbps MP3 → ms
+            else -> 45 * 60_000L
+        }
+        return ((dur - e.positionMs).coerceAtLeast(0) / item.podcastSpeed.coerceAtLeast(0.5f)).toLong()
+    }
+
+    /**
+     * Fits "Up next" to a time budget (e.g. a sleep timer). Keeps episodes that START before the budget runs out
+     * (so playback never stops early), drops the rest. With [fill], tops up with the newest unplayed episodes from
+     * favourite shows (all shows if there are no favourites). Returns the previous queue, for undo.
+     */
+    suspend fun fitQueue(budgetMs: Long, fill: Boolean, currentId: Long?, offline: Boolean, source: List<EpisodeWithPodcast>? = null): FitResult {
+        val before = queue.ids()
+        val kept = mutableListOf<Long>()
+        var acc = 0L
+        for (item in queue.list()) {
+            if (acc >= budgetMs) break
+            if (item.episode.id == currentId) continue
+            kept += item.episode.id; acc += remainingMs(item)
+        }
+        var added = 0
+        if (fill && acc < budgetMs) {
+            val exclude = currentId ?: -1
+            val candidates = source?.filter { it.episode.id != exclude && !it.episode.played }
+                ?: episodes.fillCandidates(true, exclude).ifEmpty { episodes.fillCandidates(false, exclude) }
+            for (c in candidates) {
+                if (acc >= budgetMs) break
+                if (c.episode.id in kept || (offline && !c.episode.isDownloaded)) continue
+                kept += c.episode.id; acc += remainingMs(c); added++
+            }
+        }
+        queue.replace(kept)
+        return FitResult(before, removed = before.count { it !in kept }, added = added, totalMs = acc)
+    }
+
+    /** Pops the head of the queue (used when an episode finishes). */
+    suspend fun popQueue(): Long? {
+        val ids = queue.ids()
+        val head = ids.firstOrNull() ?: return null
+        queue.remove(head)
+        return head
+    }
+
+    // ---------- Played state ----------
+
+    suspend fun setPlayed(episodeId: Long, played: Boolean) {
+        episodes.setPlayed(episodeId, played)
+        if (played) queue.remove(episodeId)
+    }
+
+    // ---------- OPML ----------
+
+    suspend fun exportOpml(): String =
+        Opml.write(podcasts.observeAll().first().map { OpmlFeed(it.title, it.feedUrl) })
+
+    /** Imports feeds; returns (imported, failed). */
+    suspend fun importOpml(input: InputStream, onProgress: (Int, Int) -> Unit = { _, _ -> }): Pair<Int, Int> {
+        val feeds = Opml.parse(input)
+        var ok = 0; var bad = 0
+        feeds.forEachIndexed { i, f ->
+            runCatching { subscribe(f.url) }.onSuccess { ok++ }.onFailure { bad++ }
+            onProgress(i + 1, feeds.size)
+        }
+        return ok to bad
+    }
+
+    private fun normalise(url: String): String {
+        val u = url.trim()
+        return when {
+            u.startsWith("feed://") -> "https://" + u.removePrefix("feed://")
+            u.startsWith("http://") || u.startsWith("https://") -> u
+            else -> "https://$u"
+        }
+    }
+}

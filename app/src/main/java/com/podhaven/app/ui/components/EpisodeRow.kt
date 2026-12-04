@@ -1,0 +1,192 @@
+package com.podhaven.app.ui.components
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.podhaven.app.data.db.DownloadState
+import com.podhaven.app.data.db.EpisodeWithPodcast
+import com.podhaven.app.offline.OfflineReason
+import com.podhaven.app.ui.Format
+import kotlinx.coroutines.launch
+
+/** Shared episode row: tap to play, download button, overflow for queue + played actions. */
+@Composable
+fun EpisodeRow(
+    item: EpisodeWithPodcast,
+    showPodcast: Boolean = true,
+    onUnavailable: () -> Unit = {},
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val app = LocalApp.current
+    val scope = rememberCoroutineScope()
+    val offline by app.connectivity.offlineReason.collectAsState()
+    val nowPlaying by app.nowPlayingId.collectAsState()
+    val ep = item.episode
+    val available = offline == OfflineReason.NONE || ep.isDownloaded
+    var menu by remember { mutableStateOf(false) }
+    var notes by remember { mutableStateOf(false) }
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable { if (available) app.player.play(ep.id) else onUnavailable() }
+            .alpha(if (available) 1f else 0.45f)
+            .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box {
+            Artwork(item.art, 56.dp)
+            if (nowPlaying == ep.id) {
+                Icon(Icons.Rounded.GraphicEq, null, tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.align(Alignment.Center).size(28.dp))
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (showPodcast) {
+                Text(item.podcastTitle, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(ep.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                color = if (ep.played) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (ep.played) {
+                    Icon(Icons.Rounded.CheckCircle, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(
+                    listOf(Format.date(ep.pubDate), if (ep.played) "Played" else Format.remaining(ep.positionMs, ep.durationMs))
+                        .filter { it.isNotBlank() }.joinToString("  ·  "),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (ep.downloadError != null && (ep.downloadState == DownloadState.QUEUED || ep.downloadState == DownloadState.DOWNLOADING)) {
+                Text("Retrying: ${ep.downloadError}", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (!ep.played && ep.positionMs > 0 && ep.durationMs > 0) {
+                LinearProgressIndicator(
+                    progress = { (ep.positionMs.toFloat() / ep.durationMs).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(0.6f).height(3.dp).padding(top = 2.dp),
+                    drawStopIndicator = {},
+                )
+            }
+        }
+        if (trailing != null) trailing() else DownloadButton(item)
+        Box {
+            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Play next") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null) },
+                    onClick = { menu = false; scope.launch { app.repo.playNext(ep.id) } })
+                DropdownMenuItem(text = { Text("Add to queue") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null) },
+                    onClick = { menu = false; scope.launch { app.repo.addToQueue(ep.id) } })
+                DropdownMenuItem(
+                    text = { Text(if (ep.played) "Mark as unplayed" else "Mark as played") },
+                    leadingIcon = { Icon(if (ep.played) Icons.Rounded.RadioButtonUnchecked else Icons.Rounded.CheckCircle, null) },
+                    onClick = { menu = false; scope.launch { app.repo.setPlayed(ep.id, !ep.played) } })
+                if (ep.isDownloaded) {
+                    DropdownMenuItem(text = { Text("Delete download") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+                        onClick = { menu = false; scope.launch { app.downloads.delete(ep.id) } })
+                }
+                DropdownMenuItem(text = { Text("Show notes") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Notes, null) },
+                    onClick = { menu = false; notes = true })
+            }
+        }
+    }
+
+    if (notes) {
+        AlertDialog(
+            onDismissRequest = { notes = false },
+            title = { Text(ep.title) },
+            text = {
+                Text(Format.plain(ep.description).ifBlank { "No show notes." },
+                    modifier = Modifier.verticalScroll(rememberScrollState()))
+            },
+            confirmButton = { TextButton(onClick = { notes = false }) { Text("Close") } },
+        )
+    }
+}
+
+@Composable
+fun DownloadButton(item: EpisodeWithPodcast) {
+    val app = LocalApp.current
+    val scope = rememberCoroutineScope()
+    val ep = item.episode
+    when (ep.downloadState) {
+        DownloadState.DONE -> IconButton(onClick = {}) {
+            Icon(Icons.Rounded.DownloadDone, "Downloaded", tint = MaterialTheme.colorScheme.primary)
+        }
+        DownloadState.QUEUED, DownloadState.DOWNLOADING -> IconButton(onClick = { scope.launch { app.downloads.cancel(ep.id) } }) {
+            Box(contentAlignment = Alignment.Center) {
+                if (ep.downloadState == DownloadState.QUEUED || ep.downloadProgress == 0) {
+                    CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.5.dp)
+                } else {
+                    CircularProgressIndicator(progress = { ep.downloadProgress / 100f }, modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp)
+                }
+                Icon(Icons.Rounded.Close, "Cancel download", Modifier.size(14.dp))
+            }
+        }
+        DownloadState.FAILED -> {
+            var why by remember { mutableStateOf(false) }
+            IconButton(onClick = { why = true }) {
+                Icon(Icons.Rounded.ErrorOutline, "Download failed: see why", tint = MaterialTheme.colorScheme.error)
+            }
+            if (why) androidx.compose.material3.AlertDialog(
+                onDismissRequest = { why = false },
+                title = { Text("Download failed") },
+                text = { Text((ep.downloadError ?: "No reason was recorded.") + "\n\nDetails are in Settings > Export log.") },
+                confirmButton = { androidx.compose.material3.TextButton(onClick = { why = false; scope.launch { app.downloads.enqueue(ep.id) } }) { Text("Retry") } },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { why = false }) { Text("Close") } },
+            )
+        }
+        else -> IconButton(
+            onClick = { scope.launch { app.downloads.enqueue(ep.id) } },
+            enabled = app.connectivity.offlineReason.collectAsState().value == OfflineReason.NONE,
+        ) { Icon(Icons.Rounded.Download, "Download") }
+    }
+}

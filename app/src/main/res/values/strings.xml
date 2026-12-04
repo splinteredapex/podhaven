@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Podhaven</string>
+    <string name="widget_desc">Now playing with play/pause and skip</string>
+    <string name="nothing_playing">Nothing playing</string>
+</resources>

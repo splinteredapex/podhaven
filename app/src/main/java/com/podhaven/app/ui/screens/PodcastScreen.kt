@@ -1,0 +1,175 @@
+package com.podhaven.app.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.podhaven.app.offline.OfflineReason
+import com.podhaven.app.ui.Format
+import com.podhaven.app.ui.components.Artwork
+import com.podhaven.app.ui.components.EpisodeRow
+import com.podhaven.app.ui.components.LocalApp
+import kotlinx.coroutines.launch
+
+@Composable
+fun PodcastScreen(podcastId: Long, onBack: () -> Unit, onUnavailable: () -> Unit, showMessage: (String) -> Unit) {
+    val app = LocalApp.current
+    val scope = rememberCoroutineScope()
+    val podcast by remember(podcastId) { app.db.podcasts().observe(podcastId) }.collectAsState(null)
+    val episodes by remember(podcastId) { app.db.episodes().observeForPodcast(podcastId) }.collectAsState(emptyList())
+    val offline by app.connectivity.offlineReason.collectAsState()
+    val settings by app.settingsState.collectAsState()
+    var menu by remember { mutableStateOf(false) }
+    var speedMenu by remember { mutableStateOf(false) }
+    var keepMenu by remember { mutableStateOf(false) }
+    var confirmUnsub by remember { mutableStateOf(false) }
+    var hidePlayed by remember { mutableStateOf(false) }
+    val p = podcast ?: return
+
+    val shown = episodes
+        .let { if (hidePlayed) it.filter { e -> !e.episode.played } else it }
+        .let { if (offline != OfflineReason.NONE) it.filter { e -> e.episode.isDownloaded } else it }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                Spacer(Modifier.weight(1f))
+                IconButton(enabled = offline == OfflineReason.NONE, onClick = {
+                    scope.launch {
+                        runCatching { app.repo.refresh(p) }.onFailure { showMessage("Refresh failed") }
+                    }
+                }) { Icon(Icons.Rounded.Refresh, "Refresh") }
+                androidx.compose.foundation.layout.Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
+                    DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("Mark all as played") }, leadingIcon = { Icon(Icons.Rounded.DoneAll, null) },
+                            onClick = { menu = false; scope.launch { episodes.forEach { app.repo.setPlayed(it.episode.id, true) } } })
+                        DropdownMenuItem(text = { Text("Unsubscribe") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+                            onClick = { menu = false; confirmUnsub = true })
+                    }
+                }
+            }
+        }
+        item {
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Artwork(p.artworkUrl, 120.dp, corner = 16.dp)
+                Spacer(Modifier.width(16.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(p.title, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(p.author, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                    if (com.podhaven.app.data.net.Patreon.isPatreon(p.feedUrl)) com.podhaven.app.ui.components.PatreonTag()
+                    Text("${episodes.size} episodes", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(
+                    selected = p.autoDownload,
+                    onClick = { scope.launch {
+                        app.repo.setAutoDownload(p.id, !p.autoDownload)
+                        if (!p.autoDownload) { app.downloads.refreshNow(); showMessage("Favourite: new episodes will auto-download") }
+                    } },
+                    label = { Text("Favourite") },
+                    leadingIcon = { Icon(if (p.autoDownload) Icons.Rounded.Star else Icons.Rounded.StarBorder, null, Modifier.size(18.dp)) },
+                )
+                androidx.compose.foundation.layout.Box {
+                    FilterChip(selected = p.playbackSpeed != 1f, onClick = { speedMenu = true },
+                        label = { Text(Format.speed(p.playbackSpeed)) },
+                        leadingIcon = { Icon(Icons.Rounded.Speed, null, Modifier.size(18.dp)) })
+                    DropdownMenu(speedMenu, onDismissRequest = { speedMenu = false }) {
+                        listOf(0.8f, 1f, 1.1f, 1.2f, 1.3f, 1.5f, 1.75f, 2f, 2.5f, 3f).forEach { s ->
+                            DropdownMenuItem(text = { Text(Format.speed(s)) }, onClick = { speedMenu = false; scope.launch { app.repo.setSpeed(p.id, s) } })
+                        }
+                    }
+                }
+                androidx.compose.foundation.layout.Box {
+                    FilterChip(selected = p.keepLatest != null, onClick = { keepMenu = true },
+                        label = { Text("Keep ${p.keepLatest ?: settings.keepLatestPerShow}") })
+                    DropdownMenu(keepMenu, onDismissRequest = { keepMenu = false }) {
+                        DropdownMenuItem(text = { Text("Use default (${settings.keepLatestPerShow})") },
+                            onClick = { keepMenu = false; scope.launch { app.repo.setKeepLatest(p.id, null) } })
+                        listOf(1, 2, 3, 5, 10, 25).forEach { n ->
+                            DropdownMenuItem(text = { Text("Keep latest $n") },
+                                onClick = { keepMenu = false; scope.launch { app.repo.setKeepLatest(p.id, n) } })
+                        }
+                    }
+                }
+            }
+        }
+        if (p.description.isNotBlank()) {
+            item {
+                Text(Format.plain(p.description), style = MaterialTheme.typography.bodySmall, maxLines = 4,
+                    overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp))
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth().padding(16.dp, 12.dp, 16.dp, 0.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Episodes", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                FilterChip(selected = hidePlayed, onClick = { hidePlayed = !hidePlayed }, label = { Text("Hide played") })
+            }
+        }
+        items(shown, key = { it.episode.id }) { EpisodeRow(it, showPodcast = false, onUnavailable = onUnavailable) }
+    }
+
+    if (confirmUnsub) {
+        AlertDialog(
+            onDismissRequest = { confirmUnsub = false },
+            title = { Text("Unsubscribe from ${p.title}?") },
+            text = { Text("Its downloaded episodes will be deleted.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmUnsub = false
+                    scope.launch {
+                        episodes.filter { it.episode.isDownloaded }.forEach { app.downloads.delete(it.episode.id) }
+                        app.repo.unsubscribe(p.id)
+                        onBack()
+                    }
+                }) { Text("Unsubscribe") }
+            },
+            dismissButton = { TextButton(onClick = { confirmUnsub = false }) { Text("Cancel") } },
+        )
+    }
+}
