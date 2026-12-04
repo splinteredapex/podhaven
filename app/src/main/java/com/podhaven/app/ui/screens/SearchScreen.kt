@@ -71,7 +71,7 @@ fun SearchScreen(onOpenPodcast: (Long) -> Unit, showMessage: (String) -> Unit) {
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
     val offline by app.connectivity.offlineReason.collectAsState()
-    val subscribed by app.db.podcasts().observeFeedUrls().collectAsState(emptyList())
+    val subscribed by remember { app.db.podcasts().observeFeedUrls() }.collectAsState(emptyList())
     var query by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf<List<SearchResult>>(emptyList()) }
     var top by remember { mutableStateOf<List<SearchResult>>(emptyList()) }

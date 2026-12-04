@@ -94,7 +94,7 @@ class PlayerWidget : AppWidgetProvider() {
                 val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
                 val c = MediaController.Builder(context, token).buildAsync().await()
                 when (action) {
-                    ACTION_TOGGLE -> if (c.isPlaying) c.pause() else {
+                    ACTION_TOGGLE -> if (c.playWhenReady) c.pause() else {
                         if (c.mediaItemCount == 0) {
                             val last = app.db.episodes().recent().firstOrNull { !it.episode.played }
                                 ?: app.db.queue().list().firstOrNull()

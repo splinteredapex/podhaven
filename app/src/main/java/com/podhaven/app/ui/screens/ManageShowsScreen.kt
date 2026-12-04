@@ -51,7 +51,7 @@ import kotlinx.coroutines.launch
 fun ManageShowsScreen(onOpenPodcast: (Long) -> Unit, onBack: () -> Unit, showMessage: (String) -> Unit) {
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
-    val shows by app.db.podcasts().observeAll().collectAsState(emptyList())
+    val shows by remember { app.db.podcasts().observeAll() }.collectAsState(emptyList())
     var favouritesOnly by rememberSaveable { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Podcast?>(null) }
     val favCount = shows.count { it.autoDownload }

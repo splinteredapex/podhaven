@@ -70,8 +70,8 @@ import kotlinx.coroutines.launch
 fun PlaylistsScreen(onOpen: (Long) -> Unit, onBack: () -> Unit, showMessage: (String) -> Unit) {
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
-    val saved by app.db.playlists().observeAll().collectAsState(emptyList())
-    val shows by app.db.podcasts().observeAll().collectAsState(emptyList())
+    val saved by remember { app.db.playlists().observeAll() }.collectAsState(emptyList())
+    val shows by remember { app.db.podcasts().observeAll() }.collectAsState(emptyList())
     val titles = shows.associate { it.id to it.title }
     var suggestions by remember { mutableStateOf<List<Suggestion>?>(null) }
     var editing by remember { mutableStateOf<SmartPlaylist?>(null) }
@@ -165,7 +165,7 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit, onUnavailable: () -> Unit, show
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
     val p by remember(id) { app.db.playlists().observe(id) }.collectAsState(null)
-    val shows by app.db.podcasts().observeAll().collectAsState(emptyList())
+    val shows by remember { app.db.podcasts().observeAll() }.collectAsState(emptyList())
     var editing by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val pl = p ?: return
@@ -217,7 +217,7 @@ private val AGES = listOf(0, 1, 7, 14, 30, 90)
 @Composable
 fun PlaylistEditor(initial: SmartPlaylist, onDismiss: () -> Unit, onSave: (SmartPlaylist) -> Unit) {
     val app = LocalApp.current
-    val shows by app.db.podcasts().observeAll().collectAsState(emptyList())
+    val shows by remember { app.db.podcasts().observeAll() }.collectAsState(emptyList())
     var p by remember { mutableStateOf(initial) }
     val chosen = p.showIds.toSet()
 

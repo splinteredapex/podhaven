@@ -72,7 +72,19 @@ class PlaybackService : MediaLibraryService() {
 
         val dataSource = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(com.podhaven.app.data.net.Http.client))
         player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(
+                    dataSource,
+                    // Lets resume positions work instantly in MP3s with no seek table (common in podcasts).
+                    androidx.media3.extractor.DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true),
+                ),
+            )
+            // Start after 1 s of audio instead of 2.5 s; speech streams don't need a bigger cushion.
+            .setLoadControl(
+                androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(30_000, 120_000, 1_000, 2_000)
+                    .build(),
+            )
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(),
                 /* handleAudioFocus = */ true,

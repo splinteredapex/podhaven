@@ -68,7 +68,7 @@ fun QueueScreen(onUnavailable: () -> Unit) {
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
-    val dbQueue by app.db.queue().observe().collectAsState(emptyList())
+    val dbQueue by remember { app.db.queue().observe() }.collectAsState(emptyList())
     val player by app.player.state.collectAsState()
     val nowPlaying by remember(player.episodeId) {
         player.episodeId?.let { app.db.episodes().observeWithPodcast(it) } ?: flowOf(null)
@@ -223,7 +223,7 @@ private fun FitToTimeDialog(onDismiss: () -> Unit, onApply: (targetMs: Long, fil
     val minutes: Int? = if (useTimer) null else hours * 60 + mins
     var fill by remember { mutableStateOf(true) }
     var startTimer by remember { mutableStateOf(true) }
-    val playlists by app.db.playlists().observeAll().collectAsState(emptyList())
+    val playlists by remember { app.db.playlists().observeAll() }.collectAsState(emptyList())
     var source by remember { mutableStateOf<SmartPlaylist?>(null) }
 
     AlertDialog(

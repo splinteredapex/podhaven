@@ -104,8 +104,11 @@ fun MiniPlayer(onExpand: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 IconButton(onClick = { app.player.skipBack() }) { Icon(Icons.Rounded.Replay10, "Skip back") }
-                FilledIconButton(onClick = { app.player.togglePlay() }, modifier = Modifier.size(44.dp)) {
-                    Icon(if (ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (ui.isPlaying) "Pause" else "Play")
+                Box(contentAlignment = Alignment.Center) {
+                    FilledIconButton(onClick = { app.player.togglePlay() }, modifier = Modifier.size(44.dp)) {
+                        Icon(if (ui.playWhenReady) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (ui.playWhenReady) "Pause" else "Play")
+                    }
+                    if (ui.playWhenReady && ui.isBuffering) androidx.compose.material3.CircularProgressIndicator(Modifier.size(50.dp), strokeWidth = 2.dp)
                 }
             }
         }
@@ -122,7 +125,7 @@ fun FullPlayer(onClose: () -> Unit, embedded: Boolean = false) {
     val ui by app.player.state.collectAsState()
     val settings by app.settingsState.collectAsState()
     val sleep by app.sleepTimer.state.collectAsState()
-    val queue by app.db.queue().observe().collectAsState(emptyList())
+    val queue by remember { app.db.queue().observe() }.collectAsState(emptyList())
     val ep = currentEpisode()
 
     if (!embedded) BackHandler(onBack = onClose)
@@ -191,14 +194,17 @@ fun FullPlayer(onClose: () -> Unit, embedded: Boolean = false) {
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 SkipButton(back = true, seconds = settings.skipBackSec) { app.player.skipBack() }
+                Box(contentAlignment = Alignment.Center) {
                 FilledIconButton(
                     onClick = { app.player.togglePlay() },
                     modifier = Modifier.size(84.dp),
                     shape = CircleShape,
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary),
                 ) {
-                    Icon(if (ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        if (ui.isPlaying) "Pause" else "Play", Modifier.size(48.dp))
+                    Icon(if (ui.playWhenReady) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        if (ui.playWhenReady) "Pause" else "Play", Modifier.size(48.dp))
+                }
+                if (ui.playWhenReady && ui.isBuffering) androidx.compose.material3.CircularProgressIndicator(Modifier.size(94.dp), strokeWidth = 3.dp)
                 }
                 SkipButton(back = false, seconds = settings.skipForwardSec) { app.player.skipForward() }
             }

@@ -6,7 +6,12 @@ import com.podhaven.app.data.db.EpisodeWithPodcast
 import com.podhaven.app.data.db.Podcast
 import com.podhaven.app.data.net.FeedParser
 import com.podhaven.app.data.net.ParsedFeed
+import androidx.room.withTransaction
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import java.io.InputStream
 
 data class FitResult(val previous: List<Long>, val removed: Int, val added: Int, val totalMs: Long)
@@ -15,6 +20,7 @@ class PodcastRepository(private val db: AppDatabase) {
     private val podcasts = db.podcasts()
     private val episodes = db.episodes()
     private val queue = db.queue()
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     // ---------- Subscriptions ----------
 
@@ -29,7 +35,8 @@ class PodcastRepository(private val db: AppDatabase) {
     suspend fun preview(feedUrl: String, fallbackArt: String? = null): Long {
         val url = normalise(feedUrl)
         podcasts.byFeed(url)?.let { p ->
-            if (!p.subscribed) runCatching { refresh(p) }   // fresh episodes, and keeps the preview from being cleaned up
+            // Open straight away; fresh episodes (and keeping the preview from clean-up) happen in the background.
+            if (!p.subscribed) background.launch { runCatching { refresh(p) } }
             return p.id
         }
         return add(url, fallbackArt, subscribed = false)
@@ -94,6 +101,12 @@ class PodcastRepository(private val db: AppDatabase) {
     }
 
     private suspend fun storeEpisodes(podcastId: Long, feed: ParsedFeed): List<Long> {
+        // One transaction: screens watching the episode list re-read once, not once per episode.
+        // updateMeta only writes rows whose details actually changed.
+        return db.withTransaction { storeEpisodesTx(podcastId, feed) }
+    }
+
+    private suspend fun storeEpisodesTx(podcastId: Long, feed: ParsedFeed): List<Long> {
         val known = episodes.guidsFor(podcastId).toHashSet()
         val (existing, fresh) = feed.episodes.partition { it.guid in known }
         existing.forEach { episodes.updateMeta(podcastId, it.guid, it.title, it.description, it.audioUrl, it.durationMs, it.chaptersUrl) }
@@ -186,6 +199,11 @@ class PodcastRepository(private val db: AppDatabase) {
     }
 
     // ---------- Played state ----------
+
+    suspend fun markAllPlayed(podcastId: Long) = db.withTransaction {
+        episodes.markAllPlayed(podcastId)
+        queue.removeForPodcast(podcastId)
+    }
 
     suspend fun setPlayed(episodeId: Long, played: Boolean) {
         episodes.setPlayed(episodeId, played)

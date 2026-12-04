@@ -20,6 +20,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,7 +43,7 @@ private fun hours(ms: Long): String {
 @Composable
 fun StatsScreen(onBack: () -> Unit) {
     val app = LocalApp.current
-    val stats by app.db.stats().observe().collectAsState(emptyList())
+    val stats by remember { app.db.stats().observe() }.collectAsState(emptyList())
     val total = stats.sumOf { it.listenedMs }
     val saved = stats.sumOf { (it.contentMs - it.listenedMs).coerceAtLeast(0) }
     val top = stats.maxOfOrNull { it.listenedMs }?.coerceAtLeast(1) ?: 1

@@ -22,6 +22,8 @@ data class PlayerUiState(
     val episodeId: Long? = null,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
+    /** True from the moment play is pressed (even while still buffering): drives the play / pause button. */
+    val playWhenReady: Boolean = false,
     val positionMs: Long = 0,
     val durationMs: Long = 0,
     val speed: Float = 1f,
@@ -73,6 +75,7 @@ class PlayerConnection(private val app: PodhavenApp) {
             episodeId = c.currentMediaItem?.mediaId?.toLongOrNull(),
             isPlaying = c.isPlaying,
             isBuffering = c.playbackState == Player.STATE_BUFFERING,
+            playWhenReady = c.playWhenReady,
             positionMs = c.currentPosition.coerceAtLeast(0),
             durationMs = c.duration.coerceAtLeast(0),
             speed = c.playbackParameters.speed,
@@ -81,10 +84,14 @@ class PlayerConnection(private val app: PodhavenApp) {
 
     fun play(episodeId: Long) = scope.launch {
         val c = get()
-        if (c.currentMediaItem?.mediaId == episodeId.toString()) { c.play(); return@launch }
+        if (c.currentMediaItem?.mediaId == episodeId.toString()) {
+            if (c.playbackState == Player.STATE_IDLE) c.prepare()
+            c.play(); return@launch
+        }
         c.setMediaItem(MediaItem.Builder().setMediaId(episodeId.toString()).build())
         c.prepare()
         c.play()
+        publish(c)   // instant feedback: the button flips to pause while it buffers
     }
 
     /** Plays an episode from a given point (timestamps in show notes, chapters). */
@@ -94,11 +101,12 @@ class PlayerConnection(private val app: PodhavenApp) {
         c.setMediaItem(MediaItem.Builder().setMediaId(episodeId.toString()).build(), ms)
         c.prepare()
         c.play()
+        publish(c)   // instant feedback: the button flips to pause while it buffers
     }
 
     fun togglePlay() = scope.launch {
         val c = get()
-        if (c.isPlaying) c.pause() else {
+        if (c.playWhenReady && c.playbackState != Player.STATE_ENDED) c.pause() else {
             if (c.playbackState == Player.STATE_IDLE) c.prepare()
             c.play()
         }

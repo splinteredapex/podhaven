@@ -119,7 +119,7 @@ private fun AppRoot() {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val offline by app.connectivity.offlineReason.collectAsState()
-    val queueSize by app.db.queue().observeIds().collectAsState(emptyList())
+    val queueSize by remember { app.db.queue().observeIds() }.collectAsState(emptyList())
     var playerOpen by rememberSaveable { mutableStateOf(false) }
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination?.route

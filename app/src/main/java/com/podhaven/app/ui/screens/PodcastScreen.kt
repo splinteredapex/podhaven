@@ -58,7 +58,6 @@ fun PodcastScreen(podcastId: Long, onBack: () -> Unit, onUnavailable: () -> Unit
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
     val podcast by remember(podcastId) { app.db.podcasts().observe(podcastId) }.collectAsState(null)
-    val episodes by remember(podcastId) { app.db.episodes().observeForPodcast(podcastId) }.collectAsState(emptyList())
     val offline by app.connectivity.offlineReason.collectAsState()
     val settings by app.settingsState.collectAsState()
     var menu by remember { mutableStateOf(false) }
@@ -67,11 +66,31 @@ fun PodcastScreen(podcastId: Long, onBack: () -> Unit, onUnavailable: () -> Unit
     var confirmUnsub by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var hidePlayed by remember { mutableStateOf(false) }
+    // Paged: load 20 episodes, then 20 more each time you near the bottom. Big back catalogues stay fast.
+    val downloadedOnly = offline != OfflineReason.NONE
+    var limit by remember(podcastId, hidePlayed, downloadedOnly) { mutableStateOf(PAGE) }
+    val shown by remember(podcastId, hidePlayed, downloadedOnly, limit) {
+        app.db.episodes().observeForPodcast(podcastId, hidePlayed, downloadedOnly, limit)
+    }.collectAsState(null)
+    val matching by remember(podcastId, hidePlayed, downloadedOnly) {
+        app.db.episodes().observeCountForPodcast(podcastId, hidePlayed, downloadedOnly)
+    }.collectAsState(0)
+    val total by remember(podcastId) { app.db.episodes().observeTotalForPodcast(podcastId) }.collectAsState(0)
+    // Keep showing the previous page while the next one loads, so the list never blanks.
+    var lastShown by remember(podcastId) { mutableStateOf(emptyList<com.podhaven.app.data.db.EpisodeWithPodcast>()) }
+    shown?.let { lastShown = it }
+    val rows = shown ?: lastShown
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val nearEnd by remember {
+        androidx.compose.runtime.derivedStateOf {
+            val info = listState.layoutInfo
+            (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 6
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(nearEnd, rows.size, matching) {
+        if (nearEnd && rows.size >= limit && limit < matching) limit += PAGE
+    }
     val p = podcast ?: return
-
-    val shown = episodes
-        .let { if (hidePlayed) it.filter { e -> !e.episode.played } else it }
-        .let { if (offline != OfflineReason.NONE) it.filter { e -> e.episode.isDownloaded } else it }
 
     ScreenHeader(p.title, onBack = onBack) {
                 IconButton(enabled = offline == OfflineReason.NONE, onClick = {
@@ -83,11 +102,11 @@ fun PodcastScreen(podcastId: Long, onBack: () -> Unit, onUnavailable: () -> Unit
                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
                     DropdownMenu(menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text("Mark all as played") }, leadingIcon = { Icon(Icons.Rounded.DoneAll, null) },
-                            onClick = { menu = false; scope.launch { episodes.forEach { app.repo.setPlayed(it.episode.id, true) } } })
+                            onClick = { menu = false; scope.launch { app.repo.markAllPlayed(p.id) } })
                     }
                 }
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)) {
         item {
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Artwork(p.artworkUrl, 120.dp, corner = 16.dp)
@@ -96,7 +115,7 @@ fun PodcastScreen(podcastId: Long, onBack: () -> Unit, onUnavailable: () -> Unit
                     Text(p.title, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Text(p.author, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1)
                     if (com.podhaven.app.data.net.Patreon.isPatreon(p.feedUrl)) com.podhaven.app.ui.components.PatreonTag()
-                    Text("${episodes.size} episodes", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("$total episodes", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.padding(top = 4.dp)) {
                         if (p.subscribed) {
@@ -159,13 +178,18 @@ fun PodcastScreen(podcastId: Long, onBack: () -> Unit, onUnavailable: () -> Unit
                     modifier = Modifier.padding(horizontal = 16.dp))
             }
         }
-        item {
+        item(key = "episodes-header") {
             Row(Modifier.fillMaxWidth().padding(16.dp, 12.dp, 16.dp, 0.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Episodes", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 FilterChip(selected = hidePlayed, onClick = { hidePlayed = !hidePlayed }, label = { Text("Hide played") })
             }
         }
-        items(shown, key = { it.episode.id }) { EpisodeRow(it, showPodcast = false, onUnavailable = onUnavailable) }
+        items(rows, key = { it.episode.id }, contentType = { "episode" }) { EpisodeRow(it, showPodcast = false, onUnavailable = onUnavailable) }
+        if (rows.size < matching) item(key = "more") {
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            }
+        }
     }
 
     if (showSettings) ShowSettingsDialog(p, onDismiss = { showSettings = false }) { skip, intro, outro ->
@@ -182,7 +206,7 @@ fun PodcastScreen(podcastId: Long, onBack: () -> Unit, onUnavailable: () -> Unit
                 TextButton(onClick = {
                     confirmUnsub = false
                     scope.launch {
-                        episodes.filter { it.episode.isDownloaded }.forEach { app.downloads.delete(it.episode.id) }
+                        app.db.episodes().downloadedFor(p.id).forEach { app.downloads.delete(it.id) }
                         app.repo.setSubscribed(p.id, false)
                         showMessage("Unsubscribed from ${p.title}")
                     }
@@ -192,6 +216,8 @@ fun PodcastScreen(podcastId: Long, onBack: () -> Unit, onUnavailable: () -> Unit
         )
     }
 }
+
+private const val PAGE = 20
 
 private val SKIP_SECS = listOf(0, 10, 15, 20, 30, 45, 60, 90, 120)
 

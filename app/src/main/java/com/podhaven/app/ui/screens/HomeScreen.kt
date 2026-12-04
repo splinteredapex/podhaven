@@ -54,11 +54,11 @@ fun HomeScreen(
     onPlaylists: () -> Unit, onOpenPlaylist: (Long) -> Unit,
 ) {
     val app = LocalApp.current
-    val shows by app.db.podcasts().observeAll().collectAsState(null)
-    val latest by app.db.episodes().observeLatestUnplayed().collectAsState(emptyList())
-    val inProgress by app.db.episodes().observeInProgress().collectAsState(emptyList())
+    val shows by remember { app.db.podcasts().observeAll() }.collectAsState(null)
+    val latest by remember { app.db.episodes().observeLatestUnplayed() }.collectAsState(emptyList())
+    val inProgress by remember { app.db.episodes().observeInProgress() }.collectAsState(emptyList())
     val offline by app.connectivity.offlineReason.collectAsState()
-    val playlists by app.db.playlists().observeAll().collectAsState(emptyList())
+    val playlists by remember { app.db.playlists().observeAll() }.collectAsState(emptyList())
     var downloadedOnly by remember { mutableStateOf(false) }
     val refreshInfo by remember { WorkManager.getInstance(app).getWorkInfosForUniqueWorkFlow("refresh-now") }
         .collectAsState(emptyList())

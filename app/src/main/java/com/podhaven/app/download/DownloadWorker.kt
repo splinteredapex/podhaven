@@ -61,6 +61,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 val total = (if (append) existing else 0L) + body.contentLength().coerceAtLeast(0)
                 var done = if (append) existing else 0L
                 var lastPct = -1
+                var lastWrite = 0L
                 body.byteStream().use { input ->
                     FileOutputStream(part, append).use { out ->
                         val buf = ByteArray(64 * 1024)
@@ -72,8 +73,9 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                             done += n
                             if (total > 0) {
                                 val pct = ((done * 100) / total).toInt()
-                                if (pct != lastPct && pct % 2 == 0) {
-                                    lastPct = pct
+                                val now = android.os.SystemClock.elapsedRealtime()
+                                if (pct != lastPct && pct % 2 == 0 && now - lastWrite >= 1000) {
+                                    lastPct = pct; lastWrite = now
                                     dao.setDownloadState(id, DownloadState.DOWNLOADING, pct)
                                     runCatching { setForeground(foregroundInfo(ep.title, pct)) }
                                 }

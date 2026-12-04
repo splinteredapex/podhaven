@@ -184,11 +184,16 @@ fun EpisodeRow(
     }
 
     if (notes) {
+        val text by androidx.compose.runtime.produceState<String?>(null, ep.id) {
+            value = ep.description.ifBlank { app.db.episodes().description(ep.id).orEmpty() }
+        }
         AlertDialog(
             onDismissRequest = { notes = false },
             title = { Text(ep.title) },
             text = {
-                ShowNotesText(Format.plain(ep.description).ifBlank { "No show notes." },
+                val t = text
+                if (t == null) CircularProgressIndicator(Modifier.size(28.dp))
+                else ShowNotesText(Format.plain(t).ifBlank { "No show notes." },
                     onSeek = { ms -> notes = false; app.player.playAt(ep.id, ms) })
             },
             confirmButton = { TextButton(onClick = { notes = false }) { Text("Close") } },

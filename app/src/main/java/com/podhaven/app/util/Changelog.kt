@@ -3,6 +3,13 @@ package com.podhaven.app.util
 /** In-app release notes, shown once after updating ("What's new"). Newest first. */
 object Changelog {
     val notes: Map<String, String> = linkedMapOf(
+        "1.6.2" to """
+            • Show pages open instantly: episodes load 20 at a time as you scroll
+            • Play responds straight away: the button shows pause with a spinner while the episode buffers
+            • Episodes start sooner and resume at the right spot in more shows
+            • Refreshing a big show no longer bogs the app down
+            • Lists across the app do far less work in the background
+        """.trimIndent(),
         "1.6.1" to """
             • Much faster Discover and artwork loading
             • Smoother app while an episode is playing
