@@ -37,6 +37,7 @@ class PodhavenApp : Application(), coil3.SingletonImageLoader.Factory {
     val directory: PodcastDirectory by lazy { AppleDirectory(java.util.Locale.getDefault().country.ifBlank { "GB" }) }
     val player: PlayerConnection by lazy { PlayerConnection(this) }
     val sleepTimer = SleepTimer()
+    val night by lazy { com.podhaven.app.util.NightMode(this) }
 
     /** Id of the episode loaded in the player (set by PlaybackService). */
     val nowPlayingId = MutableStateFlow<Long?>(null)
@@ -76,6 +77,7 @@ class PodhavenApp : Application(), coil3.SingletonImageLoader.Factory {
             appScope,
         )
         downloads = Downloads(this, db, settings, nowPlayingId)
+        night.start()
 
         appScope.launch {
             val prefs = getSharedPreferences("app", MODE_PRIVATE)

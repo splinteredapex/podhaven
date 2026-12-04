@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Forward30
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
@@ -240,6 +241,9 @@ fun FullPlayer(onClose: () -> Unit, embedded: Boolean = false) {
                 FilterChip(selected = settings.skipSilence,
                     onClick = { scope.launch { app.settings.update { it.copy(skipSilence = !it.skipSilence) } } },
                     label = { Text("Skip silence") }, leadingIcon = { Icon(Icons.Rounded.ContentCut, null, Modifier.size(18.dp)) })
+                val night by app.night.active.collectAsState()
+                FilterChip(selected = night, onClick = { app.night.toggle() },
+                    label = { Text("Night") }, leadingIcon = { Icon(Icons.Rounded.DarkMode, null, Modifier.size(18.dp)) })
                 FilterChip(selected = settings.volumeBoost,
                     onClick = { scope.launch { app.settings.update { it.copy(volumeBoost = !it.volumeBoost) } } },
                     label = { Text("Boost") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(18.dp)) })

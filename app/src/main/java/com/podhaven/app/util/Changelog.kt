@@ -3,6 +3,12 @@ package com.podhaven.app.util
 /** In-app release notes, shown once after updating ("What's new"). Newest first. */
 object Changelog {
     val notes: Map<String, String> = linkedMapOf(
+        "1.7.0" to """
+            • Night mode: comes on automatically from 22:00 to 07:00 (change the times in Settings > Night mode)
+            • At night Podhaven drops to a set volume, then puts your daytime volume back in the morning
+            • A dimmer, warmer look at night, with optional screen dimming while the app is open
+            • Night chip in the player to turn it on or off by hand
+        """.trimIndent(),
         "1.6.2" to """
             • Show pages open instantly: episodes load 20 at a time as you scroll
             • Play responds straight away: the button shows pause with a spinner while the episode buffers

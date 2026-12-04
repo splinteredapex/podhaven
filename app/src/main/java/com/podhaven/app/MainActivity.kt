@@ -87,8 +87,16 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val settings by app.settingsState.collectAsState()
-            val dark = settings.theme != ThemeMode.LIGHT &&
-                !(settings.theme == ThemeMode.SYSTEM && !androidx.compose.foundation.isSystemInDarkTheme())
+            val night by app.night.active.collectAsState()
+            val dark = night || (settings.theme != ThemeMode.LIGHT &&
+                !(settings.theme == ThemeMode.SYSTEM && !androidx.compose.foundation.isSystemInDarkTheme()))
+            // Night mode: dim the screen while the app is open (only this app's window; restored when night ends).
+            val dimScreen = night && settings.nightDimScreen
+            androidx.compose.runtime.LaunchedEffect(dimScreen) {
+                window.attributes = window.attributes.apply {
+                    screenBrightness = if (dimScreen) 0.08f else android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                }
+            }
             androidx.compose.runtime.LaunchedEffect(dark) {
                 enableEdgeToEdge(
                     statusBarStyle = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -96,7 +104,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
             CompositionLocalProvider(LocalApp provides app, com.podhaven.app.ui.components.LocalTopBar provides remember { com.podhaven.app.ui.components.TopBarState() }) {
-                PodhavenTheme(settings.theme, runCatching { com.podhaven.app.ui.theme.Accent.valueOf(settings.accent) }.getOrDefault(com.podhaven.app.ui.theme.Accent.TEAL)) { AppRoot() }
+                PodhavenTheme(settings.theme, runCatching { com.podhaven.app.ui.theme.Accent.valueOf(settings.accent) }.getOrDefault(com.podhaven.app.ui.theme.Accent.TEAL), night = night) { AppRoot() }
             }
         }
     }

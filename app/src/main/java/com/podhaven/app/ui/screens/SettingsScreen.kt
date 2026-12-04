@@ -85,6 +85,20 @@ fun SettingsScreen(showMessage: (String) -> Unit, onManageShows: () -> Unit, onS
             }
         }
 
+        Group("Night mode")
+        val nightOn by app.night.active.collectAsState()
+        Toggle("Night mode now", if (nightOn) "On: quieter volume and a dimmer, warmer look" else "Off", nightOn) { app.night.toggle() }
+        Toggle("Turn on automatically", "Between the times below, every night", s.nightAuto) { v -> set { it.copy(nightAuto = v) } }
+        val starts = (18 * 60..26 * 60 step 30).map { it % (24 * 60) }
+        val ends = (4 * 60..10 * 60 step 30).toList()
+        Choice("Starts at", null, s.nightStartMin, starts, { com.podhaven.app.util.NightMode.clock(it) }) { v -> set { it.copy(nightStartMin = v) } }
+        Choice("Ends at", null, s.nightEndMin, ends, { com.podhaven.app.util.NightMode.clock(it) }) { v -> set { it.copy(nightEndMin = v) } }
+        Choice("Night volume", "Podhaven's volume at night. Your daytime volume comes back in the morning",
+            s.nightVolume, listOf(10, 15, 20, 25, 30, 35, 40, 50, 60, 70, 80), { "$it%" }) { v -> set { it.copy(nightVolume = v) } }
+        Toggle("Dim the screen", "Lowers brightness while Podhaven is open at night", s.nightDimScreen) { v ->
+            set { it.copy(nightDimScreen = v) }
+        }
+
         Group("Offline")
         Toggle("Force offline mode", "Offline turns on by itself in aeroplane mode or with no connection",
             s.forceOffline) { v -> set { it.copy(forceOffline = v) } }
