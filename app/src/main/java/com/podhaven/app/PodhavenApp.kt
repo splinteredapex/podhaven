@@ -44,6 +44,11 @@ class PodhavenApp : Application() {
     /** Live in-app volume (1-100 %). The slider updates this instantly; it is saved to settings when released. */
     val volumePct = MutableStateFlow(100)
 
+    /** Newer release found by the update check, or null. Drives the Library update button. */
+    val availableUpdate = MutableStateFlow<com.podhaven.app.util.UpdateInfo?>(null)
+    /** True when the update prompt should be shown. */
+    val showUpdatePrompt = MutableStateFlow(false)
+
     override fun onCreate() {
         super.onCreate()
         com.podhaven.app.util.AppLog.init(this)

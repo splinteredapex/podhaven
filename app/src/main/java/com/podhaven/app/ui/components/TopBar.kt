@@ -32,6 +32,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,7 +62,7 @@ fun ScreenHeader(title: String, onBack: (() -> Unit)? = null, actions: (@Composa
 fun AppTopBar(entryId: String?, onHome: () -> Unit) {
     val spec = entryId?.let { LocalTopBar.current.specs[it] }
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
+        Column(Modifier.carbonTwill().windowInsetsPadding(WindowInsets.statusBars)) {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.size(36.dp).clip(CircleShape).clickable(onClickLabel = "Home", onClick = onHome),
@@ -81,5 +82,26 @@ fun AppTopBar(entryId: String?, onHome: () -> Unit) {
             }
             HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.primary)
         }
+    }
+}
+
+/**
+ * Very subtle carbon-fibre twill: 2x2 woven blocks offset one cell per row, drawn at a few % opacity
+ * over the bar colour, plus a faint top-to-bottom sheen. Cached, so it costs nothing per frame.
+ */
+fun Modifier.carbonTwill(): Modifier = this.drawWithCache {
+    val cell = 3.dp.toPx()
+    val light = androidx.compose.ui.graphics.Path()
+    val cols = (size.width / cell).toInt() + 2
+    val rows = (size.height / cell).toInt() + 2
+    for (r in 0 until rows) for (c in 0 until cols) {
+        if ((c + r) % 4 < 2) light.addRect(androidx.compose.ui.geometry.Rect(c * cell, r * cell, (c + 1) * cell, (r + 1) * cell))
+    }
+    val sheen = androidx.compose.ui.graphics.Brush.verticalGradient(
+        listOf(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.025f), androidx.compose.ui.graphics.Color.Transparent),
+    )
+    onDrawBehind {
+        drawPath(light, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.028f))
+        drawRect(sheen)
     }
 }

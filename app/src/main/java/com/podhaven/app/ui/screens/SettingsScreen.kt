@@ -1,5 +1,12 @@
 package com.podhaven.app.ui.screens
 
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -85,6 +92,22 @@ fun SettingsScreen(showMessage: (String) -> Unit, onManageShows: () -> Unit, onS
             }
         }
 
+        Text("Accent colour", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(16.dp, 8.dp, 16.dp, 4.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            com.podhaven.app.ui.theme.Accent.entries.forEach { a ->
+                val sel = s.accent == a.name
+                androidx.compose.foundation.layout.Box(
+                    Modifier.size(36.dp)
+                        .then(if (sel) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, androidx.compose.foundation.shape.CircleShape) else Modifier)
+                        .padding(4.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(a.color)
+                        .clickable(onClickLabel = a.label) { set { it.copy(accent = a.name) } },
+                    contentAlignment = Alignment.Center,
+                ) { if (sel) Icon(androidx.compose.material.icons.Icons.Rounded.Check, a.label, tint = Color.Black, modifier = Modifier.size(18.dp)) }
+            }
+        }
+
         Group("Offline")
         Toggle("Force offline mode", "Offline turns on by itself in aeroplane mode or with no connection",
             s.forceOffline) { v -> set { it.copy(forceOffline = v) } }
@@ -124,15 +147,14 @@ fun SettingsScreen(showMessage: (String) -> Unit, onManageShows: () -> Unit, onS
         Action("Export OPML", "Back up your subscriptions") { exporter.launch("podhaven-subscriptions.opml") }
 
         Group("Updates")
-        var updateInfo by remember { mutableStateOf<com.podhaven.app.util.UpdateInfo?>(null) }
         var checking by remember { mutableStateOf(false) }
         Action("Check for updates", if (checking) "Checking…" else "Installed: ${com.podhaven.app.BuildConfig.VERSION_NAME}") {
             if (!checking) { checking = true; scope.launch {
                 val u = com.podhaven.app.util.Updater.check(); checking = false
-                if (u == null) showMessage("You're on the latest version") else updateInfo = u
+                app.availableUpdate.value = u
+                if (u == null) showMessage("You're on the latest version") else app.showUpdatePrompt.value = true
             } }
         }
-        updateInfo?.let { com.podhaven.app.ui.components.UpdateDialog(it) { updateInfo = null } }
 
         Group("Help")
         Action("Export log", "Share the app log (errors, downloads, playback) so problems can be diagnosed") {

@@ -44,6 +44,8 @@ import com.podhaven.app.ui.components.ScreenHeader
 import com.podhaven.app.ui.components.SectionHeader
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Icon as M3Icon
+import kotlinx.coroutines.launch
+import androidx.compose.material.icons.rounded.SystemUpdate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,7 +69,27 @@ fun HomeScreen(
     val episodes = if (showDownloadedOnly) latest.filter { it.episode.isDownloaded } else latest
     val resume = if (isOffline) inProgress.filter { it.episode.isDownloaded } else inProgress
 
-    ScreenHeader("Library")
+    val update by app.availableUpdate.collectAsState()
+    var checking by remember { mutableStateOf(false) }
+    val homeScope = rememberCoroutineScope()
+    ScreenHeader("Library") {
+        androidx.compose.material3.IconButton(onClick = {
+            if (update != null) app.showUpdatePrompt.value = true
+            else if (!checking) { checking = true; homeScope.launch {
+                val u = com.podhaven.app.util.Updater.check()
+                app.availableUpdate.value = u
+                checking = false
+                if (u != null) app.showUpdatePrompt.value = true
+                else android.widget.Toast.makeText(app, "You're on the latest version (${com.podhaven.app.BuildConfig.VERSION_NAME})", android.widget.Toast.LENGTH_SHORT).show()
+            } }
+        }) {
+            androidx.compose.material3.BadgedBox(badge = { if (update != null) androidx.compose.material3.Badge() }) {
+                M3Icon(androidx.compose.material.icons.Icons.Rounded.SystemUpdate,
+                    if (update != null) "Update available" else "Check for updates",
+                    tint = if (update != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
 
     if (shows?.isEmpty() == true) {
         EmptyState(Icons.Rounded.Search, "No shows yet", "Search Apple Podcasts or paste an RSS link to subscribe.") {

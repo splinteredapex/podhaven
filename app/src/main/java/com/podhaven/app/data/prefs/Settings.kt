@@ -29,6 +29,8 @@ data class AppSettings(
     val autoPlayQueue: Boolean = true,
     /** In-app volume, 1-100 %, on a log curve on top of the phone's volume. */
     val playerVolume: Int = 100,
+    /** Accent colour name (see ui.theme.Accent). */
+    val accent: String = "TEAL",
 )
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore("settings")
@@ -48,6 +50,7 @@ class SettingsStore(private val context: Context) {
         val refresh = intPreferencesKey("refresh_hours")
         val autoPlay = booleanPreferencesKey("auto_play_queue")
         val volume = intPreferencesKey("player_volume")
+        val accent = stringPreferencesKey("accent")
     }
 
     val flow: Flow<AppSettings> = context.dataStore.data.map { fromPrefs(it) }
@@ -68,6 +71,7 @@ class SettingsStore(private val context: Context) {
             refreshHours = p[K.refresh] ?: d.refreshHours,
             autoPlayQueue = p[K.autoPlay] ?: d.autoPlayQueue,
             playerVolume = p[K.volume] ?: d.playerVolume,
+            accent = p[K.accent] ?: d.accent,
         )
     }
 
@@ -89,6 +93,7 @@ class SettingsStore(private val context: Context) {
             p[K.refresh] = n.refreshHours
             p[K.autoPlay] = n.autoPlayQueue
             p[K.volume] = n.playerVolume
+            p[K.accent] = n.accent
         }
     }
 }

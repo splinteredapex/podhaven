@@ -54,6 +54,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.podhaven.app.data.prefs.ThemeMode
 import com.podhaven.app.ui.components.FullPlayer
+import com.podhaven.app.ui.components.carbonTwill
 import com.podhaven.app.ui.components.LocalApp
 import com.podhaven.app.ui.components.MiniPlayer
 import com.podhaven.app.ui.components.OfflineBanner
@@ -90,7 +91,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
             CompositionLocalProvider(LocalApp provides app, com.podhaven.app.ui.components.LocalTopBar provides remember { com.podhaven.app.ui.components.TopBarState() }) {
-                PodhavenTheme(settings.theme) { AppRoot() }
+                PodhavenTheme(settings.theme, runCatching { com.podhaven.app.ui.theme.Accent.valueOf(settings.accent) }.getOrDefault(com.podhaven.app.ui.theme.Accent.TEAL)) { AppRoot() }
             }
         }
     }
@@ -121,17 +122,22 @@ private fun AppRoot() {
     val showMessage: (String) -> Unit = { msg -> scope.launch { snackbar.showSnackbar(msg) } }
     val onUnavailable = { showMessage("Not downloaded. Connect to play it.") }
     androidx.compose.runtime.LaunchedEffect(Unit) { app.player.errors.collect { snackbar.showSnackbar(it, withDismissAction = true) } }
-    var update by remember { mutableStateOf<com.podhaven.app.util.UpdateInfo?>(null) }
     // Check for a new release every time the app is opened or brought back (at most every 2 minutes).
     var lastCheck by remember { mutableStateOf(0L) }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) {
         val now = System.currentTimeMillis()
-        if (now - lastCheck > 120_000L && !app.connectivity.isOffline && update == null) {
+        if (now - lastCheck > 120_000L && !app.connectivity.isOffline) {
             lastCheck = now
-            scope.launch { com.podhaven.app.util.Updater.check()?.let { update = it } }
+            scope.launch {
+                val u = com.podhaven.app.util.Updater.check()
+                if (u != null && u.versionCode != app.availableUpdate.value?.versionCode) app.showUpdatePrompt.value = true
+                app.availableUpdate.value = u
+            }
         }
     }
-    update?.let { com.podhaven.app.ui.components.UpdateDialog(it) { update = null } }
+    val update by app.availableUpdate.collectAsState()
+    val prompt by app.showUpdatePrompt.collectAsState()
+    if (prompt) update?.let { com.podhaven.app.ui.components.UpdateDialog(it) { app.showUpdatePrompt.value = false } }
     val openPodcast: (Long) -> Unit = { nav.navigate("podcast/$it") }
     // Library is the start screen: always return to its top. Other tabs keep their own scroll/back state.
     val goToTab: (String) -> Unit = { route ->
@@ -152,7 +158,7 @@ private fun AppRoot() {
                 Column {
                     MiniPlayer(onExpand = { playerOpen = true })
                     androidx.compose.material3.HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.primary)
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.carbonTwill()) {
                         TABS.forEach { tab ->
                             NavigationBarItem(
                                 selected = current == tab.route,

@@ -82,15 +82,34 @@ private val AppShapes = Shapes(
     large = RoundedCornerShape(22.dp),
 )
 
+/** Accent colour choices (Settings > Appearance). */
+enum class Accent(val label: String, val color: Color) {
+    TEAL("Teal", Color(0xFF3DDBB4)), BLUE("Blue", Color(0xFF5AA9FF)), PURPLE("Purple", Color(0xFFB18CFF)),
+    PINK("Pink", Color(0xFFFF7AB6)), RED("Red", Color(0xFFFF6B6B)), ORANGE("Orange", Color(0xFFFF9F43)),
+    AMBER("Amber", Color(0xFFFFC94A)), LIME("Lime", Color(0xFFA6E35A)),
+}
+
+private fun mix(a: Color, b: Color, t: Float) = androidx.compose.ui.graphics.lerp(a, b, t)
+
+private fun withAccent(base: androidx.compose.material3.ColorScheme, accent: Accent, dark: Boolean) =
+    if (dark) base.copy(
+        primary = accent.color, onPrimary = mix(accent.color, Color.Black, 0.85f),
+        primaryContainer = mix(Carbon.Black, accent.color, 0.22f), onPrimaryContainer = accent.color,
+        secondary = if (accent == Accent.AMBER || accent == Accent.ORANGE) Carbon.Teal else Carbon.Amber,
+    ) else base.copy(
+        primary = mix(accent.color, Color.Black, 0.4f), onPrimary = Color.White,
+        primaryContainer = mix(Color.White, accent.color, 0.25f), onPrimaryContainer = mix(accent.color, Color.Black, 0.7f),
+    )
+
 @Composable
-fun PodhavenTheme(mode: ThemeMode, content: @Composable () -> Unit) {
+fun PodhavenTheme(mode: ThemeMode, accent: Accent = Accent.TEAL, content: @Composable () -> Unit) {
     val dark = when (mode) {
         ThemeMode.DARK -> true
         ThemeMode.LIGHT -> false
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
     MaterialTheme(
-        colorScheme = if (dark) DarkCarbon else Light,
+        colorScheme = withAccent(if (dark) DarkCarbon else Light, accent, dark),
         typography = AppTypography,
         shapes = AppShapes,
         content = content,
