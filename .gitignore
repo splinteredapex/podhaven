@@ -1,6 +1,13 @@
+# Build outputs
 .gradle/
 build/
+*.apk
+*.aab
 local.properties
+.idea/
+*.iml
+
+# Signing secrets (kept in project files, never in git)
 keystore.properties
 *.jks
-.idea/
+*.keystore
