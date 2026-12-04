@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DoneAll
@@ -82,8 +84,6 @@ fun PodcastScreen(podcastId: Long, onBack: () -> Unit, onUnavailable: () -> Unit
                     DropdownMenu(menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text("Mark all as played") }, leadingIcon = { Icon(Icons.Rounded.DoneAll, null) },
                             onClick = { menu = false; scope.launch { episodes.forEach { app.repo.setPlayed(it.episode.id, true) } } })
-                        DropdownMenuItem(text = { Text("Unsubscribe") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) },
-                            onClick = { menu = false; confirmUnsub = true })
                     }
                 }
             }
@@ -97,6 +97,26 @@ fun PodcastScreen(podcastId: Long, onBack: () -> Unit, onUnavailable: () -> Unit
                     Text(p.author, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1)
                     if (com.podhaven.app.data.net.Patreon.isPatreon(p.feedUrl)) com.podhaven.app.ui.components.PatreonTag()
                     Text("${episodes.size} episodes", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(top = 4.dp)) {
+                        if (p.subscribed) {
+                            androidx.compose.material3.Button(onClick = { confirmUnsub = true }) {
+                                Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Subscribed")
+                            }
+                        } else {
+                            androidx.compose.material3.OutlinedButton(onClick = {
+                                scope.launch { app.repo.setSubscribed(p.id, true); showMessage("Subscribed to ${p.title}") }
+                            }) { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Subscribe") }
+                        }
+                        androidx.compose.material3.FilledIconToggleButton(
+                            checked = p.autoDownload,
+                            onCheckedChange = { on -> scope.launch {
+                                app.repo.setAutoDownload(p.id, on)
+                                if (on) { app.downloads.refreshNow(); showMessage("★ Favourite: new episodes will auto-download") }
+                                else showMessage("Removed from favourites")
+                            } },
+                        ) { Icon(if (p.autoDownload) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (p.autoDownload) "Favourite (on)" else "Favourite (off)") }
+                    }
                 }
             }
         }
@@ -105,15 +125,6 @@ fun PodcastScreen(podcastId: Long, onBack: () -> Unit, onUnavailable: () -> Unit
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FilterChip(
-                    selected = p.autoDownload,
-                    onClick = { scope.launch {
-                        app.repo.setAutoDownload(p.id, !p.autoDownload)
-                        if (!p.autoDownload) { app.downloads.refreshNow(); showMessage("Favourite: new episodes will auto-download") }
-                    } },
-                    label = { Text("Favourite") },
-                    leadingIcon = { Icon(if (p.autoDownload) Icons.Rounded.Star else Icons.Rounded.StarBorder, null, Modifier.size(18.dp)) },
-                )
                 androidx.compose.foundation.layout.Box {
                     FilterChip(selected = p.playbackSpeed != 1f, onClick = { speedMenu = true },
                         label = { Text(Format.speed(p.playbackSpeed)) },
@@ -164,8 +175,8 @@ fun PodcastScreen(podcastId: Long, onBack: () -> Unit, onUnavailable: () -> Unit
                     confirmUnsub = false
                     scope.launch {
                         episodes.filter { it.episode.isDownloaded }.forEach { app.downloads.delete(it.episode.id) }
-                        app.repo.unsubscribe(p.id)
-                        onBack()
+                        app.repo.setSubscribed(p.id, false)
+                        showMessage("Unsubscribed from ${p.title}")
                     }
                 }) { Text("Unsubscribe") }
             },

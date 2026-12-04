@@ -23,12 +23,33 @@ class PodcastRepository(private val db: AppDatabase) {
     /** Subscribes to a feed (or returns the existing show). Returns the podcast id. */
     suspend fun subscribe(feedUrl: String, fallbackArt: String? = null): Long {
         val url = normalise(feedUrl)
-        podcasts.byFeed(url)?.let { return it.id }
+        podcasts.byFeed(url)?.let { if (!it.subscribed) podcasts.update(it.copy(subscribed = true, addedAt = System.currentTimeMillis())); return it.id }
+        return add(url, fallbackArt, subscribed = true)
+    }
+
+    /** Loads a show for preview without subscribing (or returns the existing row). */
+    suspend fun preview(feedUrl: String, fallbackArt: String? = null): Long {
+        val url = normalise(feedUrl)
+        podcasts.byFeed(url)?.let { p ->
+            if (!p.subscribed) runCatching { refresh(p) }   // fresh episodes, and keeps the preview from being cleaned up
+            return p.id
+        }
+        return add(url, fallbackArt, subscribed = false)
+    }
+
+    suspend fun setSubscribed(podcastId: Long, on: Boolean) {
+        podcasts.get(podcastId)?.let {
+            podcasts.update(it.copy(subscribed = on, autoDownload = it.autoDownload && on,
+                addedAt = if (on) System.currentTimeMillis() else it.addedAt, lastRefreshed = System.currentTimeMillis()))
+        }
+    }
+
+    private suspend fun add(url: String, fallbackArt: String?, subscribed: Boolean): Long {
         val feed = FeedParser.fetch(url)
         val id = podcasts.insert(
             Podcast(
                 feedUrl = url, title = feed.title, author = feed.author, description = feed.description,
-                artworkUrl = feed.artworkUrl ?: fallbackArt, lastRefreshed = System.currentTimeMillis(),
+                artworkUrl = feed.artworkUrl ?: fallbackArt, lastRefreshed = System.currentTimeMillis(), subscribed = subscribed,
             ),
         )
         val podcastId = if (id > 0) id else podcasts.byFeed(url)!!.id
@@ -38,8 +59,9 @@ class PodcastRepository(private val db: AppDatabase) {
 
     suspend fun unsubscribe(podcastId: Long) = podcasts.delete(podcastId)
 
+    /** Favourite = auto-download. Favouriting a preview also subscribes to it. */
     suspend fun setAutoDownload(podcastId: Long, on: Boolean) {
-        podcasts.get(podcastId)?.let { podcasts.update(it.copy(autoDownload = on)) }
+        podcasts.get(podcastId)?.let { podcasts.update(it.copy(autoDownload = on, subscribed = it.subscribed || on)) }
     }
 
     suspend fun setSpeed(podcastId: Long, speed: Float) {

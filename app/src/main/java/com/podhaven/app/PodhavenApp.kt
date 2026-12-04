@@ -64,6 +64,7 @@ class PodhavenApp : Application() {
 
         appScope.launch {
             val prefs = getSharedPreferences("app", MODE_PRIVATE)
+            db.podcasts().deleteStalePreviews(System.currentTimeMillis() - 86_400_000L)
             if (playlists.seedDefaults(prefs.getBoolean("seeded_playlists", false))) prefs.edit().putBoolean("seeded_playlists", true).apply()
         }
         appScope.launch {

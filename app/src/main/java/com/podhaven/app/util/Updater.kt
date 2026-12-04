@@ -14,12 +14,12 @@ import java.io.File
 data class UpdateInfo(val versionCode: Int, val versionName: String, val apkUrl: String, val notes: String)
 
 /**
- * Self-update from a public GitHub releases page. The latest release carries update.json
+ * Self-update from the public GitHub repo splinteredapex/podhaven-releases: main holds update.json
  * ({"versionCode", "versionName", "apk", "notes"}) and Podhaven.apk. Android itself refuses an
  * update signed with a different key, so a tampered APK can't replace the app.
  */
 object Updater {
-    const val MANIFEST_URL = "https://github.com/splinteredapex/podhaven-releases/releases/latest/download/update.json"
+    const val MANIFEST_URL = "https://raw.githubusercontent.com/splinteredapex/podhaven-releases/main/update.json"
 
     suspend fun check(): UpdateInfo? = withContext(Dispatchers.IO) {
         try {

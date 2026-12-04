@@ -24,12 +24,15 @@ The script creates a self-signed key `podhaven.jks` + `keystore.properties`; kee
 - `offline/` connectivity + aeroplane mode monitor.
 - `ui/` Compose screens and components; `widget/` home-screen widget.
 
-## Status
-v1.4.0 (versionCode 6). Builds cleanly as a signed release APK.
+## Status (2026-12-03)
+Source complete but **not yet compiled**: the first cloud workspace couldn't reach dl.google.com. Expect a round of small compile fixes on the first build. Spots most likely to need a tweak: Media3 `CommandButton`/`setCustomLayout` (deprecated APIs), Room join queries into `EpisodeWithPodcast`, Reorderable `draggableHandle` scope, and library versions in `gradle/libs.versions.toml`.
 
 ## Signing key (important)
-The key and its passwords are **not in this repo** (gitignored). They live in the Podcast-Hub project files at `podhaven/signing/` (`podhaven.jks` + `keystore.properties`).
+The key used for Podhaven.apk is kept in `podhaven/signing/` (podhaven.jks + keystore.properties).
+Copy both into this folder before running `./build-apk.sh`, otherwise a new key is made and
+Android will refuse to install the update over the existing app (you'd have to uninstall and lose data).
 
-How the build finds it: `app/build.gradle.kts` reads `keystore.properties` from the repo root; its `storeFile=podhaven.jks` points at the key in the same folder. So copy both files into the repo root before running `./build-apk.sh`.
-
-If they're missing, `build-apk.sh` generates a new key. Android will then refuse to install that APK over the existing app (you'd have to uninstall and lose data), so always use the saved key. Bump `versionCode` in `app/build.gradle.kts` for each update.
+## Releasing an update (self-update)
+1. Bump versionCode/versionName in app/build.gradle.kts and build with the saved key.
+2. In github.com/splinteredapex/podhaven-releases (public), replace Podhaven.apk and bump update.json
+   (versionCode, versionName, notes). The app checks raw.githubusercontent.com/.../main/update.json daily.

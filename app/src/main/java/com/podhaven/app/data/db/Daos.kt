@@ -12,11 +12,15 @@ private const val EP_COLS = "e.*, p.title AS pTitle, p.artworkUrl AS pArt, p.pla
 
 @Dao
 interface PodcastDao {
-    @Query("SELECT * FROM podcasts ORDER BY title COLLATE NOCASE")
+    @Query("SELECT * FROM podcasts WHERE subscribed = 1 ORDER BY title COLLATE NOCASE")
     fun observeAll(): Flow<List<Podcast>>
 
-    @Query("SELECT * FROM podcasts")
+    @Query("SELECT * FROM podcasts WHERE subscribed = 1")
     suspend fun all(): List<Podcast>
+
+    /** Previews (not subscribed) untouched since :before, with nothing downloaded or queued: safe to drop. */
+    @Query("DELETE FROM podcasts WHERE subscribed = 0 AND lastRefreshed < :before AND id NOT IN (SELECT podcastId FROM episodes WHERE downloadState != 0 OR id IN (SELECT episodeId FROM queue))")
+    suspend fun deleteStalePreviews(before: Long)
 
     @Query("SELECT * FROM podcasts WHERE id = :id")
     fun observe(id: Long): Flow<Podcast?>
@@ -35,7 +39,7 @@ interface PodcastDao {
     @Query("DELETE FROM podcasts WHERE id = :id")
     suspend fun delete(id: Long)
 
-    @Query("SELECT feedUrl FROM podcasts")
+    @Query("SELECT feedUrl FROM podcasts WHERE subscribed = 1")
     fun observeFeedUrls(): Flow<List<String>>
 }
 
@@ -44,7 +48,7 @@ interface EpisodeDao {
     @Query("SELECT $EP_COLS FROM episodes e JOIN podcasts p ON p.id = e.podcastId WHERE e.podcastId = :podcastId ORDER BY e.pubDate DESC")
     fun observeForPodcast(podcastId: Long): Flow<List<EpisodeWithPodcast>>
 
-    @Query("SELECT $EP_COLS FROM episodes e JOIN podcasts p ON p.id = e.podcastId WHERE e.played = 0 ORDER BY e.pubDate DESC LIMIT 200")
+    @Query("SELECT $EP_COLS FROM episodes e JOIN podcasts p ON p.id = e.podcastId WHERE e.played = 0 AND p.subscribed = 1 ORDER BY e.pubDate DESC LIMIT 200")
     fun observeLatestUnplayed(): Flow<List<EpisodeWithPodcast>>
 
     @Query("SELECT $EP_COLS FROM episodes e JOIN podcasts p ON p.id = e.podcastId WHERE e.downloadState IN (1,2,3,4) ORDER BY e.downloadState = 3, e.downloadedAt DESC")
@@ -105,7 +109,7 @@ interface EpisodeDao {
     suspend fun downloadedWithPodcast(): List<EpisodeWithPodcast>
 
     /** Unplayed episodes not already queued, newest first: used to fill the queue up to a sleep timer. */
-    @Query("SELECT $EP_COLS FROM episodes e JOIN podcasts p ON p.id = e.podcastId WHERE e.played = 0 AND (:favOnly = 0 OR p.autoDownload = 1) AND e.id != :excludeId AND e.id NOT IN (SELECT episodeId FROM queue) ORDER BY e.pubDate DESC LIMIT 200")
+    @Query("SELECT $EP_COLS FROM episodes e JOIN podcasts p ON p.id = e.podcastId WHERE e.played = 0 AND p.subscribed = 1 AND (:favOnly = 0 OR p.autoDownload = 1) AND e.id != :excludeId AND e.id NOT IN (SELECT episodeId FROM queue) ORDER BY e.pubDate DESC LIMIT 200")
     suspend fun fillCandidates(favOnly: Boolean, excludeId: Long): List<EpisodeWithPodcast>
 
     @Query("SELECT $EP_COLS FROM episodes e JOIN podcasts p ON p.id = e.podcastId WHERE e.lastPlayedAt > 0 ORDER BY e.lastPlayedAt DESC LIMIT 20")
@@ -187,7 +191,7 @@ interface PlaylistDao {
     /** Candidate episodes for a playlist; sort and limit are applied in Kotlin. */
     @Query(
         "SELECT $EP_COLS FROM episodes e JOIN podcasts p ON p.id = e.podcastId WHERE " +
-            "(:allShows = 1 OR e.podcastId IN (:ids)) AND (:fav = 0 OR p.autoDownload = 1) AND (:unplayed = 0 OR e.played = 0) " +
+            "p.subscribed = 1 AND (:allShows = 1 OR e.podcastId IN (:ids)) AND (:fav = 0 OR p.autoDownload = 1) AND (:unplayed = 0 OR e.played = 0) " +
             "AND (:downloaded = 0 OR e.downloadState = 3) AND (:minMs = 0 OR e.durationMs >= :minMs) " +
             "AND (:maxMs = 0 OR (e.durationMs > 0 AND e.durationMs <= :maxMs)) AND (:since = 0 OR e.pubDate >= :since) " +
             "ORDER BY e.pubDate DESC LIMIT 1000",

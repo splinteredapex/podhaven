@@ -167,7 +167,7 @@ fun SearchScreen(onOpenPodcast: (Long) -> Unit, showMessage: (String) -> Unit) {
                     }
                     item(key = "hint") {
                         Text(
-                            "Tap + to follow a show, or tap it to browse episodes first.",
+                            "Tap a show to preview its episodes, or + to subscribe straight away.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
@@ -185,7 +185,7 @@ fun SearchScreen(onOpenPodcast: (Long) -> Unit, showMessage: (String) -> Unit) {
                         Modifier.fillMaxWidth()
                             .clickable {
                                 scope.launch {
-                                    runCatching { app.db.podcasts().byFeed(r.feedUrl)?.id ?: app.repo.subscribe(r.feedUrl, r.artworkUrl) }
+                                    runCatching { app.repo.preview(r.feedUrl, r.artworkUrl) }
                                         .onSuccess(onOpenPodcast)
                                         .onFailure { showMessage("Couldn't load that feed") }
                                 }

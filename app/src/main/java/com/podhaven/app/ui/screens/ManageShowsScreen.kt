@@ -112,7 +112,7 @@ fun ManageShowsScreen(onOpenPodcast: (Long) -> Unit, onBack: () -> Unit, showMes
                     confirm = null
                     scope.launch {
                         app.db.episodes().downloadedFor(p.id).forEach { app.downloads.delete(it.id) }
-                        app.repo.unsubscribe(p.id)
+                        app.repo.setSubscribed(p.id, false)
                         showMessage("Unsubscribed from ${p.title}")
                     }
                 }) { Text("Unsubscribe") }

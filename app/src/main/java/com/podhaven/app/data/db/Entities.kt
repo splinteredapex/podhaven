@@ -21,6 +21,8 @@ data class Podcast(
     val keepLatest: Int? = null,
     val lastRefreshed: Long = 0,
     val addedAt: Long = System.currentTimeMillis(),
+    /** False for a show opened from Discover as a preview: hidden from Library until subscribed. */
+    @androidx.room.ColumnInfo(defaultValue = "1") val subscribed: Boolean = true,
 )
 
 object DownloadState {
