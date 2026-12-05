@@ -44,7 +44,7 @@ fun DownloadsScreen(onUnavailable: () -> Unit) {
     val cap = settings.storageCapMb.toLong() * 1024 * 1024
 
     ScreenHeader("Downloads")
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp + com.podhaven.app.ui.components.LocalBottomInset.current)) {
         item {
             Column(Modifier.padding(16.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

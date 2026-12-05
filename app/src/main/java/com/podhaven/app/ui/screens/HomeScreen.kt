@@ -106,7 +106,7 @@ fun HomeScreen(
         onRefresh = { if (!isOffline) app.downloads.refreshNow() },
         modifier = Modifier.fillMaxSize(),
     ) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp + com.podhaven.app.ui.components.LocalBottomInset.current)) {
 
             if (resume.isNotEmpty()) {
                 item { SectionHeader("Continue listening") }

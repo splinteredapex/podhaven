@@ -12,6 +12,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -95,12 +100,8 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val settings by app.settingsState.collectAsState()
-            val night by app.night.active.collectAsState()
-            val dark = night || (settings.theme != ThemeMode.LIGHT &&
-                !(settings.theme == ThemeMode.SYSTEM && !androidx.compose.foundation.isSystemInDarkTheme()))
-            // Night mode dims with a dark layer over the app. It can only ever make things darker than your
-            // phone's brightness. (1.7.0 set a window brightness level, which on some phones is brighter than yours.)
-            val dimScreen = night && settings.nightDimScreen
+            val dark = settings.theme != ThemeMode.LIGHT &&
+                !(settings.theme == ThemeMode.SYSTEM && !androidx.compose.foundation.isSystemInDarkTheme())
             androidx.compose.runtime.LaunchedEffect(Unit) {
                 window.attributes = window.attributes.apply {
                     screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
@@ -113,15 +114,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
             CompositionLocalProvider(LocalApp provides app, com.podhaven.app.ui.components.LocalTopBar provides remember { com.podhaven.app.ui.components.TopBarState() }) {
-                PodhavenTheme(settings.theme, runCatching { com.podhaven.app.ui.theme.Accent.valueOf(settings.accent) }.getOrDefault(com.podhaven.app.ui.theme.Accent.TEAL), night = night) {
-                    androidx.compose.foundation.layout.Box {
-                        AppRoot()
-                        if (dimScreen) androidx.compose.foundation.layout.Box(
-                            androidx.compose.ui.Modifier.matchParentSize()
-                                .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f)),
-                        )
-                    }
-                }
+                PodhavenTheme(settings.theme, runCatching { com.podhaven.app.ui.theme.Accent.valueOf(settings.accent) }.getOrDefault(com.podhaven.app.ui.theme.Accent.TEAL)) { AppRoot() }
             }
         }
     }
@@ -134,7 +127,6 @@ private val TABS = listOf(
     Tab("search", "Discover", Icons.Rounded.Search),
     Tab("queue", "Queue", Icons.AutoMirrored.Rounded.QueueMusic),
     Tab("downloads", "Downloads", Icons.Rounded.DownloadForOffline),
-    Tab("settings", "Settings", Icons.Rounded.Settings),
 )
 
 @Composable
@@ -223,24 +215,31 @@ private fun AppRoot() {
         } else Icon(tab.icon, tab.label)
     }
 
+    var floatingHeight by remember { mutableStateOf(0) }
     Box(Modifier.fillMaxSize()) {
         Scaffold(
-            snackbarHost = { SnackbarHost(snackbar) },
-            topBar = { com.podhaven.app.ui.components.AppTopBar(backStack?.id) { goToTab("home") } },
+            snackbarHost = { if (wide) SnackbarHost(snackbar) },
+            topBar = {
+                com.podhaven.app.ui.components.AppTopBar(backStack?.id, onHome = { goToTab("home") }) {
+                    BurgerMenu(
+                        onSettings = { if (current != "settings") nav.navigate("settings") { launchSingleTop = true } },
+                        showMessage = showMessage,
+                    )
+                }
+            },
             bottomBar = {
-                if (!wide) {
-                    // Carbon weave drawn over the whole footer (mini player + nav), above their own backgrounds.
-                    Column(Modifier.carbonTwill(overlay = true)) {
-                        MiniPlayer(onExpand = { playerOpen = true })
-                        androidx.compose.material3.HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.primary)
-                        PillNavBar(current, onSelect = goToTab, icon = { badgeIcon(it) })
-                    }
-                } else if (!showPane) {
+                if (wide && !showPane) {
                     Column(Modifier.carbonTwill(overlay = true)) { MiniPlayer(onExpand = { playerOpen = true }) }
                 }
             },
         ) { padding ->
-            androidx.compose.foundation.layout.Row(Modifier.padding(padding).fillMaxSize()) {
+            // Phones: the mini player and nav pill float over the page, so lists run underneath them
+            // and get [LocalBottomInset] of extra room at the end.
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            CompositionLocalProvider(com.podhaven.app.ui.components.LocalBottomInset provides if (wide) 0.dp else with(density) { floatingHeight.toDp() }) {
+            androidx.compose.foundation.layout.Row(
+                Modifier.padding(top = padding.calculateTopPadding(), bottom = if (wide) padding.calculateBottomPadding() else 0.dp).fillMaxSize(),
+            ) {
                 if (wide) {
                     androidx.compose.material3.NavigationRail(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -281,6 +280,25 @@ private fun AppRoot() {
                     Box(Modifier.width(400.dp).fillMaxHeight()) { FullPlayer(onClose = {}, embedded = true) }
                 }
             }
+            }
+        }
+
+        if (!wide) {
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .onSizeChanged { floatingHeight = it.height }
+                    .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            ) {
+                SnackbarHost(snackbar)
+                val shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+                Box(
+                    Modifier.shadow(10.dp, shape).clip(shape)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, shape),
+                ) { MiniPlayer(onExpand = { playerOpen = true }) }
+                PillNavBar(current, onSelect = goToTab, icon = { badgeIcon(it) })
+            }
         }
 
         AnimatedVisibility(
@@ -297,15 +315,11 @@ private fun AppRoot() {
 @Composable
 private fun PillNavBar(current: String?, onSelect: (String) -> Unit, icon: @Composable (Tab) -> Unit) {
     val cs = MaterialTheme.colorScheme
-    Box(
-        Modifier.fillMaxWidth()
-            .background(cs.background)
-            .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-    ) {
+    Box(Modifier.fillMaxWidth()) {
         val shape = androidx.compose.foundation.shape.RoundedCornerShape(50)
         androidx.compose.foundation.layout.Row(
             Modifier.fillMaxWidth()
+                .shadow(12.dp, shape)
                 .clip(shape)
                 .background(cs.surfaceContainer)
                 .border(1.dp, cs.outline, shape)
@@ -335,6 +349,40 @@ private fun PillNavBar(current: String?, onSelect: (String) -> Unit, icon: @Comp
                     }
                 }
             }
+        }
+    }
+}
+
+/** Top-right menu: Settings, Check for updates, Report a bug. */
+@Composable
+private fun BurgerMenu(onSettings: () -> Unit, showMessage: (String) -> Unit) {
+    val app = LocalApp.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    Box {
+        androidx.compose.material3.IconButton(onClick = { open = true }) { Icon(Icons.Rounded.Menu, "Menu") }
+        androidx.compose.material3.DropdownMenu(open, onDismissRequest = { open = false }) {
+            androidx.compose.material3.DropdownMenuItem(text = { Text("Settings") }, leadingIcon = { Icon(Icons.Rounded.Settings, null) },
+                onClick = { open = false; onSettings() })
+            androidx.compose.material3.DropdownMenuItem(text = { Text("Check for updates") },
+                leadingIcon = { Icon(Icons.Rounded.SystemUpdate, null) },
+                onClick = {
+                    open = false
+                    if (app.connectivity.isOffline) showMessage("You're offline. Connect to check for updates.")
+                    else scope.launch {
+                        val u = com.podhaven.app.util.Updater.check()
+                        app.availableUpdate.value = u
+                        if (u != null) app.showUpdatePrompt.value = true
+                        else showMessage("You're on the latest version (${BuildConfig.VERSION_NAME})")
+                    }
+                })
+            androidx.compose.material3.DropdownMenuItem(text = { Text("Report a bug") }, leadingIcon = { Icon(Icons.Rounded.BugReport, null) },
+                onClick = {
+                    open = false
+                    runCatching { com.podhaven.app.util.AppLog.share(ctx, BuildConfig.VERSION_NAME) }
+                        .onFailure { showMessage("Couldn't open the share sheet") }
+                })
         }
     }
 }

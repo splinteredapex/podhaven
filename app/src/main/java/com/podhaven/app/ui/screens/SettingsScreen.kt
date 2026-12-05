@@ -54,7 +54,7 @@ fun SettingsScreen(showMessage: (String) -> Unit, onManageShows: () -> Unit, onS
     fun set(block: (AppSettings) -> AppSettings) { scope.launch { app.settings.update(block) } }
 
     ScreenHeader("Settings")
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp + com.podhaven.app.ui.components.LocalBottomInset.current)) {
 
         Group("Appearance")
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -83,20 +83,6 @@ fun SettingsScreen(showMessage: (String) -> Unit, onManageShows: () -> Unit, onS
                     contentAlignment = Alignment.Center,
                 ) { if (sel) Icon(androidx.compose.material.icons.Icons.Rounded.Check, a.label, tint = Color.Black, modifier = Modifier.size(18.dp)) }
             }
-        }
-
-        Group("Night mode")
-        val nightOn by app.night.active.collectAsState()
-        Toggle("Night mode now", if (nightOn) "On: quieter volume and a dimmer, warmer look" else "Off", nightOn) { app.night.toggle() }
-        Toggle("Turn on automatically", "Between the times below, every night", s.nightAuto) { v -> set { it.copy(nightAuto = v) } }
-        val starts = (18 * 60..26 * 60 step 30).map { it % (24 * 60) }
-        val ends = (4 * 60..10 * 60 step 30).toList()
-        Choice("Starts at", null, s.nightStartMin, starts, { com.podhaven.app.util.NightMode.clock(it) }) { v -> set { it.copy(nightStartMin = v) } }
-        Choice("Ends at", null, s.nightEndMin, ends, { com.podhaven.app.util.NightMode.clock(it) }) { v -> set { it.copy(nightEndMin = v) } }
-        Choice("Night volume", "Podhaven's volume at night. Your daytime volume comes back in the morning",
-            s.nightVolume, listOf(10, 15, 20, 25, 30, 35, 40, 50, 60, 70, 80), { "$it%" }) { v -> set { it.copy(nightVolume = v) } }
-        Toggle("Dim the screen", "Darkens Podhaven at night (never brighter than your phone setting)", s.nightDimScreen) { v ->
-            set { it.copy(nightDimScreen = v) }
         }
 
         Group("Offline")

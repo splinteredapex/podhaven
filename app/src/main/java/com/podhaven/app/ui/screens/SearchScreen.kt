@@ -156,7 +156,7 @@ fun SearchScreen(onOpenPodcast: (Long) -> Unit, showMessage: (String) -> Unit) {
 
         Box(Modifier.fillMaxSize()) {
             val list = if (query.isBlank()) sort.apply(top) else results
-            LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+            LazyColumn(contentPadding = PaddingValues(bottom = 16.dp + com.podhaven.app.ui.components.LocalBottomInset.current)) {
                 if (query.isBlank()) {
                     item(key = "genres") {
                         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),

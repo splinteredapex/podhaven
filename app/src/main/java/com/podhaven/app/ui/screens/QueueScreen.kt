@@ -130,7 +130,7 @@ fun QueueScreen(onUnavailable: () -> Unit) {
             return@Column
         }
 
-        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp + com.podhaven.app.ui.components.LocalBottomInset.current)) {
             nowPlaying?.let { np ->
                 item(key = "np-header") {
                     SectionHeader("Now playing") {

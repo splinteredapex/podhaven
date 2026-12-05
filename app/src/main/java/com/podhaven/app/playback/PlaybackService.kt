@@ -44,7 +44,7 @@ class PlaybackService : MediaLibraryService() {
     private val shake by lazy {
         ShakeDetector(this) {
             app.sleepTimer.extend(10)
-            player.volume = Volume.gain(app.volumePct.value)
+            player.volume = app.volume.trim.value
             buzz()
         }
     }
@@ -131,7 +131,7 @@ class PlaybackService : MediaLibraryService() {
         scope.launch {
             app.connectivity.offlineReason.collect { if (player.playbackState == Player.STATE_BUFFERING) pauseIfStreamingOffline() }
         }
-        scope.launch { app.volumePct.collect { if (app.sleepTimer.state.value !is SleepState.At) player.volume = Volume.gain(it) } }
+        scope.launch { app.volume.trim.collect { if (app.sleepTimer.state.value !is SleepState.At) player.volume = it } }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession = session
@@ -315,7 +315,7 @@ class PlaybackService : MediaLibraryService() {
 
     private fun checkSleepTimer() {
         val st = app.sleepTimer.state.value as? SleepState.At
-        val base = Volume.gain(app.volumePct.value)
+        val base = app.volume.trim.value
         if (st == null) { shake.stop(); if (player.volume != base) player.volume = base; return }
         val left = st.endsAtMs - System.currentTimeMillis()
         when {

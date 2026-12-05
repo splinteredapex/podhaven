@@ -106,7 +106,7 @@ fun PodcastScreen(podcastId: Long, onBack: () -> Unit, onUnavailable: () -> Unit
                     }
                 }
     }
-    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp + com.podhaven.app.ui.components.LocalBottomInset.current)) {
         item {
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Artwork(p.artworkUrl, 120.dp, corner = 16.dp)

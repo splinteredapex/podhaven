@@ -82,7 +82,7 @@ fun PlaylistsScreen(onOpen: (Long) -> Unit, onBack: () -> Unit, showMessage: (St
             Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("New")
         }
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp + com.podhaven.app.ui.components.LocalBottomInset.current)) {
         item {
             Text("Smart playlists fill themselves from rules and stay up to date as new episodes arrive.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -175,7 +175,7 @@ fun PlaylistScreen(id: Long, onBack: () -> Unit, onUnavailable: () -> Unit, show
         IconButton(onClick = { editing = true }) { Icon(Icons.Rounded.Edit, "Edit rules") }
         IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.Delete, "Delete playlist") }
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp + com.podhaven.app.ui.components.LocalBottomInset.current)) {
         item {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(app.playlists.describe(pl, shows.associate { it.id to it.title }), style = MaterialTheme.typography.bodySmall,

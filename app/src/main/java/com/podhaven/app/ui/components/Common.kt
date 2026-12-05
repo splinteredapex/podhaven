@@ -130,3 +130,6 @@ fun PatreonTag(modifier: Modifier = Modifier) {
             .padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }
+
+/** Height of the floating mini player + nav pill, so scrolling lists can end above it. */
+val LocalBottomInset = androidx.compose.runtime.compositionLocalOf { 0.dp }

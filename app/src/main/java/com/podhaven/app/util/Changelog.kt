@@ -3,6 +3,12 @@ package com.podhaven.app.util
 /** In-app release notes, shown once after updating ("What's new"). Newest first. */
 object Changelog {
     val notes: Map<String, String> = linkedMapOf(
+        "1.8.0" to """
+            • One volume: the slider is now your phone's media volume, in fine 1% steps. The phone's volume buttons move it too, so the same number always sounds the same
+            • The mini player and nav pill now float over the page
+            • New menu (top right): Settings, Check for updates, Report a bug
+            • Night mode removed
+        """.trimIndent(),
         "1.7.3" to """
             • New floating pill-style navigation bar at the bottom
         """.trimIndent(),

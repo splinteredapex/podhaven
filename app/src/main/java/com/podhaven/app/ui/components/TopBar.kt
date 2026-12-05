@@ -59,7 +59,7 @@ fun ScreenHeader(title: String, onBack: (() -> Unit)? = null, actions: (@Composa
 
 /** Sticky app header: Podhaven logo (goes Home), optional back, title, actions, thin accent border. */
 @Composable
-fun AppTopBar(entryId: String?, onHome: () -> Unit) {
+fun AppTopBar(entryId: String?, onHome: () -> Unit, menu: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null) {
     val spec = entryId?.let { LocalTopBar.current.specs[it] }
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.carbonTwill().windowInsetsPadding(WindowInsets.statusBars)) {
@@ -79,6 +79,7 @@ fun AppTopBar(entryId: String?, onHome: () -> Unit) {
                     modifier = Modifier.weight(1f),
                 )
                 spec?.actions?.invoke(this)
+                menu?.invoke(this)
             }
             HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.primary)
         }

@@ -241,9 +241,6 @@ fun FullPlayer(onClose: () -> Unit, embedded: Boolean = false) {
                 FilterChip(selected = settings.skipSilence,
                     onClick = { scope.launch { app.settings.update { it.copy(skipSilence = !it.skipSilence) } } },
                     label = { Text("Skip silence") }, leadingIcon = { Icon(Icons.Rounded.ContentCut, null, Modifier.size(18.dp)) })
-                val night by app.night.active.collectAsState()
-                FilterChip(selected = night, onClick = { app.night.toggle() },
-                    label = { Text("Night") }, leadingIcon = { Icon(Icons.Rounded.DarkMode, null, Modifier.size(18.dp)) })
                 FilterChip(selected = settings.volumeBoost,
                     onClick = { scope.launch { app.settings.update { it.copy(volumeBoost = !it.volumeBoost) } } },
                     label = { Text("Boost") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(18.dp)) })
@@ -329,16 +326,13 @@ private fun sleepLabel(state: SleepState): String {
     }
 }
 
-/** Fine in-app volume: 1 % steps on a log curve, on top of the phone's volume. Great for quiet listening in bed. */
+/** Volume: the phone's media volume in fine 1 % steps. The phone's volume buttons move it too. */
 @Composable
 private fun VolumeRow() {
     val app = LocalApp.current
-    val scope = rememberCoroutineScope()
-    val pct by app.volumePct.collectAsState()
-    fun set(v: Int, save: Boolean) {
-        app.volumePct.value = v.coerceIn(1, 100)
-        if (save) scope.launch { app.settings.update { it.copy(playerVolume = app.volumePct.value) } }
-    }
+    val pct by app.volume.level.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(Unit) { app.volume.syncFromPhone() }
+    @Suppress("UNUSED_PARAMETER") fun set(v: Int, save: Boolean) = app.volume.set(v)
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(
             if (pct < 34) Icons.AutoMirrored.Rounded.VolumeMute else if (pct < 67) Icons.AutoMirrored.Rounded.VolumeDown else Icons.AutoMirrored.Rounded.VolumeUp,

@@ -37,13 +37,12 @@ class PodhavenApp : Application(), coil3.SingletonImageLoader.Factory {
     val directory: PodcastDirectory by lazy { AppleDirectory(java.util.Locale.getDefault().country.ifBlank { "GB" }) }
     val player: PlayerConnection by lazy { PlayerConnection(this) }
     val sleepTimer = SleepTimer()
-    val night by lazy { com.podhaven.app.util.NightMode(this) }
 
     /** Id of the episode loaded in the player (set by PlaybackService). */
     val nowPlayingId = MutableStateFlow<Long?>(null)
 
-    /** Live in-app volume (1-100 %). The slider updates this instantly; it is saved to settings when released. */
-    val volumePct = MutableStateFlow(100)
+    /** The one volume control (phone media volume + fine in-app trim). */
+    val volume by lazy { com.podhaven.app.playback.AppVolume(this) }
 
     /** Newer release found by the update check, or null. Drives the Library update button. */
     val availableUpdate = MutableStateFlow<com.podhaven.app.util.UpdateInfo?>(null)
@@ -70,7 +69,6 @@ class PodhavenApp : Application(), coil3.SingletonImageLoader.Factory {
         settings = SettingsStore(this)
         val initial = runBlocking { settings.current() }
         settingsState = settings.flow.stateIn(appScope, SharingStarted.Eagerly, initial)
-        volumePct.value = initial.playerVolume
         connectivity = ConnectivityMonitor(
             this,
             settingsState.map { it.forceOffline }.stateIn(appScope, SharingStarted.Eagerly, initial.forceOffline),
@@ -78,7 +76,6 @@ class PodhavenApp : Application(), coil3.SingletonImageLoader.Factory {
         )
         com.podhaven.app.data.net.Http.onConnectionFailure = { connectivity.checkReachable() }
         downloads = Downloads(this, db, settings, nowPlayingId)
-        night.start()
 
         appScope.launch {
             val prefs = getSharedPreferences("app", MODE_PRIVATE)

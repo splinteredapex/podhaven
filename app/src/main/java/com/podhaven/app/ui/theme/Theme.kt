@@ -101,30 +101,15 @@ private fun withAccent(base: androidx.compose.material3.ColorScheme, accent: Acc
         primaryContainer = mix(Color.White, accent.color, 0.25f), onPrimaryContainer = mix(accent.color, Color.Black, 0.7f),
     )
 
-/** Night palette: near-black, warm low-contrast text, accent muted towards grey. Always dark. */
-private fun nightScheme(accent: Accent): androidx.compose.material3.ColorScheme {
-    val a = mix(mix(accent.color, Color(0xFF8A7F72), 0.5f), Color.Black, 0.3f)
-    val text = Color(0xFFBDB3A6); val dim = Color(0xFF7D756B)
-    return DarkCarbon.copy(
-        primary = a, onPrimary = Color(0xFF0A0908), primaryContainer = mix(Color.Black, a, 0.25f), onPrimaryContainer = a,
-        secondary = mix(Carbon.Amber, Color.Black, 0.4f), onSecondary = Color(0xFF0A0908),
-        background = Color(0xFF050404), surface = Color(0xFF050404), onBackground = text, onSurface = text,
-        surfaceVariant = Color(0xFF161311), onSurfaceVariant = dim,
-        surfaceContainerLowest = Color(0xFF050404), surfaceContainerLow = Color(0xFF0D0B0A), surfaceContainer = Color(0xFF0D0B0A),
-        surfaceContainerHigh = Color(0xFF161311), surfaceContainerHighest = Color(0xFF1E1A17),
-        outline = Color(0xFF27221E), outlineVariant = Color(0xFF27221E), error = mix(Carbon.Red, Color.Black, 0.3f),
-    )
-}
-
 @Composable
-fun PodhavenTheme(mode: ThemeMode, accent: Accent = Accent.TEAL, night: Boolean = false, content: @Composable () -> Unit) {
+fun PodhavenTheme(mode: ThemeMode, accent: Accent = Accent.TEAL, content: @Composable () -> Unit) {
     val dark = when (mode) {
         ThemeMode.DARK -> true
         ThemeMode.LIGHT -> false
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
     MaterialTheme(
-        colorScheme = if (night) nightScheme(accent) else withAccent(if (dark) DarkCarbon else Light, accent, dark),
+        colorScheme = withAccent(if (dark) DarkCarbon else Light, accent, dark),
         typography = AppTypography,
         shapes = AppShapes,
         content = content,

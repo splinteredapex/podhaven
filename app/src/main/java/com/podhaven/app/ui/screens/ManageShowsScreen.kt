@@ -76,7 +76,7 @@ fun ManageShowsScreen(onOpenPodcast: (Long) -> Unit, onBack: () -> Unit, showMes
             return@Column
         }
 
-        LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+        LazyColumn(contentPadding = PaddingValues(bottom = 16.dp + com.podhaven.app.ui.components.LocalBottomInset.current)) {
             items(list, key = { it.id }) { p ->
                 Row(
                     Modifier.fillMaxWidth().clickable { onOpenPodcast(p.id) }.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
