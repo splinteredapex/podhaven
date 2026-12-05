@@ -12,6 +12,13 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
@@ -226,17 +233,7 @@ private fun AppRoot() {
                     Column(Modifier.carbonTwill(overlay = true)) {
                         MiniPlayer(onExpand = { playerOpen = true })
                         androidx.compose.material3.HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.primary)
-                        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                            TABS.forEach { tab ->
-                                NavigationBarItem(
-                                    selected = current == tab.route,
-                                    onClick = { goToTab(tab.route) },
-                                    icon = { badgeIcon(tab) },
-                                    label = { Text(tab.label) },
-                                    colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer),
-                                )
-                            }
-                        }
+                        PillNavBar(current, onSelect = goToTab, icon = { badgeIcon(it) })
                     }
                 } else if (!showPane) {
                     Column(Modifier.carbonTwill(overlay = true)) { MiniPlayer(onExpand = { playerOpen = true }) }
@@ -292,6 +289,52 @@ private fun AppRoot() {
             exit = slideOutVertically { it },
         ) {
             FullPlayer(onClose = { playerOpen = false })
+        }
+    }
+}
+
+/** Floating pill nav: rounded container inset from the edges; the selected tab gets its own filled pill. */
+@Composable
+private fun PillNavBar(current: String?, onSelect: (String) -> Unit, icon: @Composable (Tab) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        Modifier.fillMaxWidth()
+            .background(cs.background)
+            .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        val shape = androidx.compose.foundation.shape.RoundedCornerShape(50)
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth()
+                .clip(shape)
+                .background(cs.surfaceContainer)
+                .border(1.dp, cs.outline, shape)
+                .padding(5.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
+        ) {
+            TABS.forEach { tab ->
+                val selected = current == tab.route
+                val bg by androidx.compose.animation.animateColorAsState(
+                    if (selected) cs.surfaceContainerHighest else androidx.compose.ui.graphics.Color.Transparent, label = "pill")
+                val fg by androidx.compose.animation.animateColorAsState(
+                    if (selected) cs.primary else cs.onSurfaceVariant, label = "pillText")
+                Column(
+                    Modifier.weight(1f)
+                        .clip(shape)
+                        .background(bg)
+                        .selectable(selected = selected, role = androidx.compose.ui.semantics.Role.Tab) { onSelect(tab.route) }
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides fg) {
+                        icon(tab)
+                        Text(tab.label, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                            color = if (selected) cs.onSurface else cs.onSurfaceVariant,
+                            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
+                            modifier = Modifier.padding(top = 2.dp))
+                    }
+                }
+            }
         }
     }
 }
