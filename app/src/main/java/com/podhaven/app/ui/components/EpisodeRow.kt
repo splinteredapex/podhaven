@@ -47,6 +47,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -146,37 +147,43 @@ fun EpisodeRow(
     }
     if (!swipe) rowContent() else {
         val ctx = androidx.compose.ui.platform.LocalContext.current
-        val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-        val swipeState = androidx.compose.material3.rememberSwipeToDismissBoxState(confirmValueChange = { v ->
+        val swipe = rememberFullSwipe { v ->
             when (v) {
                 androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd -> {
-                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                     scope.launch { app.repo.addToQueue(ep.id) }
                     android.widget.Toast.makeText(ctx, "Added to queue", android.widget.Toast.LENGTH_SHORT).show()
                 }
                 androidx.compose.material3.SwipeToDismissBoxValue.EndToStart -> {
-                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                     scope.launch { app.repo.setPlayed(ep.id, !ep.played) }
                     android.widget.Toast.makeText(ctx, if (ep.played) "Marked unplayed" else "Marked played", android.widget.Toast.LENGTH_SHORT).show()
                 }
                 else -> {}
             }
             false   // snap back: the row stays put
-        })
+        }
+        val swipeState = swipe.state
         androidx.compose.material3.SwipeToDismissBox(
             state = swipeState,
+            modifier = swipe.modifier,
             backgroundContent = {
                 val toRight = swipeState.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd
                 Box(
                     Modifier.fillMaxSize()
-                        .background(if (toRight) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer)
+                        .background(
+                            (if (toRight) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer)
+                                .copy(alpha = if (swipe.armed) 1f else 0.45f),
+                        )
                         .padding(horizontal = 24.dp),
                     contentAlignment = if (toRight) Alignment.CenterStart else Alignment.CenterEnd,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (toRight) Icons.AutoMirrored.Rounded.PlaylistAdd else Icons.Rounded.CheckCircle, null)
                         Spacer(Modifier.width(8.dp))
-                        Text(if (toRight) "Queue" else if (ep.played) "Unplayed" else "Played", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            (if (swipe.armed) "Release to " else "Keep swiping to ") +
+                                (if (toRight) "queue" else if (ep.played) "mark unplayed" else "mark played"),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
                     }
                 }
             },
@@ -238,4 +245,37 @@ fun DownloadButton(item: EpisodeWithPodcast) {
             enabled = app.connectivity.offlineReason.collectAsState().value == OfflineReason.NONE,
         ) { Icon(Icons.Rounded.Download, "Download") }
     }
+}
+
+/** A swipe state that only acts on a near-full swipe (80 % of the row), never on a quick flick. */
+class FullSwipe(val state: androidx.compose.material3.SwipeToDismissBoxState, val modifier: Modifier) {
+    /** True once the finger is far enough that letting go will trigger the action. */
+    val armed: Boolean get() = state.targetValue != androidx.compose.material3.SwipeToDismissBoxValue.Settled
+}
+
+const val FULL_SWIPE = 0.8f
+
+/** [onSwipe] runs only for a deliberate, near-full swipe; return true to let the row slide away, false to snap back. */
+@Composable
+fun rememberFullSwipe(onSwipe: (androidx.compose.material3.SwipeToDismissBoxValue) -> Boolean): FullSwipe {
+    var width by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val holder = remember { arrayOfNulls<androidx.compose.material3.SwipeToDismissBoxState>(1) }
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val state = androidx.compose.material3.rememberSwipeToDismissBoxState(
+        confirmValueChange = { v ->
+            if (v == androidx.compose.material3.SwipeToDismissBoxValue.Settled) true else {
+                // Flings are ignored: the row must actually be dragged most of the way across.
+                val off = runCatching { kotlin.math.abs(holder[0]!!.requireOffset()) }.getOrDefault(0f)
+                if (width > 0 && off >= width * FULL_SWIPE) onSwipe(v) else false
+            }
+        },
+        positionalThreshold = { total -> total * FULL_SWIPE },
+    )
+    holder[0] = state
+    // A small buzz the moment the swipe is far enough to count.
+    val armed = state.targetValue != androidx.compose.material3.SwipeToDismissBoxValue.Settled
+    androidx.compose.runtime.LaunchedEffect(armed) {
+        if (armed) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+    }
+    return FullSwipe(state, Modifier.onSizeChanged { width = it.width })
 }

@@ -361,15 +361,22 @@ private fun BurgerMenu(onSettings: () -> Unit, showMessage: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
     Box {
-        androidx.compose.material3.IconButton(onClick = { open = true }) { Icon(Icons.Rounded.Menu, "Menu") }
+        val update by app.availableUpdate.collectAsState()
+        androidx.compose.material3.IconButton(onClick = { open = true }) {
+            // A dot on the menu when an update is waiting.
+            BadgedBox(badge = { if (update != null) Badge() }) { Icon(Icons.Rounded.Menu, "Menu") }
+        }
         androidx.compose.material3.DropdownMenu(open, onDismissRequest = { open = false }) {
             androidx.compose.material3.DropdownMenuItem(text = { Text("Settings") }, leadingIcon = { Icon(Icons.Rounded.Settings, null) },
                 onClick = { open = false; onSettings() })
-            androidx.compose.material3.DropdownMenuItem(text = { Text("Check for updates") },
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(update?.let { "Install update (${it.versionName})" } ?: "Check for updates",
+                    color = if (update != null) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Unspecified) },
                 leadingIcon = { Icon(Icons.Rounded.SystemUpdate, null) },
                 onClick = {
                     open = false
-                    if (app.connectivity.isOffline) showMessage("You're offline. Connect to check for updates.")
+                    if (update != null) app.showUpdatePrompt.value = true
+                    else if (app.connectivity.isOffline) showMessage("You're offline. Connect to check for updates.")
                     else scope.launch {
                         val u = com.podhaven.app.util.Updater.check()
                         app.availableUpdate.value = u

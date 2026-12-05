@@ -144,16 +144,24 @@ fun QueueScreen(onUnavailable: () -> Unit) {
             }
             items(list, key = { it.episode.id }) { item ->
                 ReorderableItem(reorderState, key = item.episode.id) { isDragging ->
-                    val dismiss = rememberSwipeToDismissBoxState(confirmValueChange = {
-                        if (it != SwipeToDismissBoxValue.Settled) scope.launch { app.repo.removeFromQueue(item.episode.id) }
+                    val swipe = com.podhaven.app.ui.components.rememberFullSwipe {
+                        scope.launch { app.repo.removeFromQueue(item.episode.id) }
                         true
-                    })
+                    }
                     SwipeToDismissBox(
-                        state = dismiss,
+                        state = swipe.state,
+                        modifier = swipe.modifier,
                         backgroundContent = {
-                            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 24.dp),
-                                contentAlignment = Alignment.CenterEnd) {
-                                Icon(Icons.Rounded.Delete, "Remove", tint = MaterialTheme.colorScheme.onErrorContainer)
+                            val toRight = swipe.state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+                            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer.copy(alpha = if (swipe.armed) 1f else 0.45f))
+                                .padding(horizontal = 24.dp),
+                                contentAlignment = if (toRight) Alignment.CenterStart else Alignment.CenterEnd) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                                    androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
+                                    Text(if (swipe.armed) "Release to remove" else "Keep swiping to remove",
+                                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onErrorContainer)
+                                }
                             }
                         },
                     ) {
