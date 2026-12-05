@@ -144,9 +144,14 @@ fun QueueScreen(onUnavailable: () -> Unit) {
             }
             items(list, key = { it.episode.id }) { item ->
                 ReorderableItem(reorderState, key = item.episode.id) { isDragging ->
+                    // Removal waits for the in-row confirmation to close, so Undo is just "don't".
+                    var confirm by remember { mutableStateOf<com.podhaven.app.ui.components.InlineConfirmation?>(null) }
                     val swipe = com.podhaven.app.ui.components.rememberFullSwipe {
-                        scope.launch { app.repo.removeFromQueue(item.episode.id) }
-                        true
+                        val job = app.appScope.launch {
+                            kotlinx.coroutines.delay(com.podhaven.app.ui.components.CONFIRM_MS); app.repo.removeFromQueue(item.episode.id)
+                        }
+                        confirm = com.podhaven.app.ui.components.InlineConfirmation("Removed from queue", Icons.Rounded.Delete) { job.cancel() }
+                        false
                     }
                     SwipeToDismissBox(
                         state = swipe.state,
@@ -169,6 +174,7 @@ fun QueueScreen(onUnavailable: () -> Unit) {
                             color = if (isDragging) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.background,
                             shadowElevation = if (isDragging) 8.dp else 0.dp,
                         ) {
+                            Box {
                             EpisodeRow(item, onUnavailable = onUnavailable, trailing = {
                                 IconButton(
                                     modifier = Modifier.draggableHandle(
@@ -185,6 +191,8 @@ fun QueueScreen(onUnavailable: () -> Unit) {
                                     onClick = {},
                                 ) { Icon(Icons.Rounded.DragHandle, "Reorder") }
                             })
+                            com.podhaven.app.ui.components.InlineConfirm(confirm, Modifier.matchParentSize()) { confirm = null }
+                            }
                         }
                     }
                 }

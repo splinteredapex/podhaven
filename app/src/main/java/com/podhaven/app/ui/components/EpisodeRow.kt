@@ -146,16 +146,21 @@ fun EpisodeRow(
         }
     }
     if (!swipe) rowContent() else {
-        val ctx = androidx.compose.ui.platform.LocalContext.current
+        // Confirmation shows in the row itself, with Undo. "Played" is only saved once the confirmation
+        // closes, so the row doesn't vanish from unplayed lists before you can undo.
+        var confirm by remember { mutableStateOf<InlineConfirmation?>(null) }
         val swipe = rememberFullSwipe { v ->
             when (v) {
                 androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd -> {
-                    scope.launch { app.repo.addToQueue(ep.id) }
-                    android.widget.Toast.makeText(ctx, "Added to queue", android.widget.Toast.LENGTH_SHORT).show()
+                    app.appScope.launch { app.repo.addToQueue(ep.id) }
+                    confirm = InlineConfirmation("Added to queue", Icons.AutoMirrored.Rounded.PlaylistAdd) {
+                        app.appScope.launch { app.repo.removeFromQueue(ep.id) }
+                    }
                 }
                 androidx.compose.material3.SwipeToDismissBoxValue.EndToStart -> {
-                    scope.launch { app.repo.setPlayed(ep.id, !ep.played) }
-                    android.widget.Toast.makeText(ctx, if (ep.played) "Marked unplayed" else "Marked played", android.widget.Toast.LENGTH_SHORT).show()
+                    val toPlayed = !ep.played
+                    val job = app.appScope.launch { kotlinx.coroutines.delay(CONFIRM_MS); app.repo.setPlayed(ep.id, toPlayed) }
+                    confirm = InlineConfirmation(if (toPlayed) "Marked played" else "Marked unplayed", Icons.Rounded.CheckCircle) { job.cancel() }
                 }
                 else -> {}
             }
@@ -187,7 +192,12 @@ fun EpisodeRow(
                     }
                 }
             },
-        ) { Box(Modifier.background(MaterialTheme.colorScheme.background)) { rowContent() } }
+        ) {
+            Box(Modifier.background(MaterialTheme.colorScheme.background)) {
+                rowContent()
+                InlineConfirm(confirm, Modifier.matchParentSize()) { confirm = null }
+            }
+        }
     }
 
     if (notes) {
@@ -247,13 +257,13 @@ fun DownloadButton(item: EpisodeWithPodcast) {
     }
 }
 
-/** A swipe state that only acts on a near-full swipe (80 % of the row), never on a quick flick. */
+/** A swipe state that only acts on a deliberate drag past just over half the row, never on a quick flick. */
 class FullSwipe(val state: androidx.compose.material3.SwipeToDismissBoxState, val modifier: Modifier) {
     /** True once the finger is far enough that letting go will trigger the action. */
     val armed: Boolean get() = state.targetValue != androidx.compose.material3.SwipeToDismissBoxValue.Settled
 }
 
-const val FULL_SWIPE = 0.8f
+const val FULL_SWIPE = 0.55f
 
 /** [onSwipe] runs only for a deliberate, near-full swipe; return true to let the row slide away, false to snap back. */
 @Composable
@@ -278,4 +288,29 @@ fun rememberFullSwipe(onSwipe: (androidx.compose.material3.SwipeToDismissBoxValu
         if (armed) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
     }
     return FullSwipe(state, Modifier.onSizeChanged { width = it.width })
+}
+
+const val CONFIRM_MS = 3_000L
+
+/** What a row says after a swipe, and how to undo it. */
+class InlineConfirmation(val text: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val undo: () -> Unit)
+
+/** Covers the row for a few seconds after a swipe: what happened, plus Undo. */
+@Composable
+fun InlineConfirm(c: InlineConfirmation?, modifier: Modifier, onDone: () -> Unit) {
+    androidx.compose.runtime.LaunchedEffect(c) { if (c != null) { kotlinx.coroutines.delay(CONFIRM_MS); onDone() } }
+    androidx.compose.animation.AnimatedVisibility(c != null, modifier = modifier,
+        enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+        val shown = remember { mutableStateOf(c) }.also { if (c != null) it.value = c }.value ?: return@AnimatedVisibility
+        Row(
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer).padding(start = 20.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(shown.icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            Spacer(Modifier.width(12.dp))
+            Text(shown.text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.weight(1f))
+            TextButton(onClick = { shown.undo(); onDone() }) { Text("Undo") }
+        }
+    }
 }

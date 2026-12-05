@@ -3,6 +3,10 @@ package com.podhaven.app.util
 /** In-app release notes, shown once after updating ("What's new"). Newest first. */
 object Changelog {
     val notes: Map<String, String> = linkedMapOf(
+        "1.8.2" to """
+            • Swipes are easier again: drag just over halfway across (quick flicks still do nothing)
+            • After a swipe, the row itself shows what happened, with Undo, instead of a message at the bottom
+        """.trimIndent(),
         "1.8.1" to """
             • Swipe actions now need a deliberate swipe most of the way across: quick flicks and part-swipes do nothing
             • The row tells you when to let go ("Release to queue"), with a small buzz
