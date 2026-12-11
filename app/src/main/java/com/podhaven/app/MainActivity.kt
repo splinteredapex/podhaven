@@ -157,6 +157,10 @@ private fun AppRoot() {
             }
         }
     }
+    // Check feeds whenever the app is opened or brought back, so Library isn't stale (throttled, skipped offline).
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) {
+        app.downloads.refreshIfStale(app.connectivity.isOffline)
+    }
     // Crash last time? Offer the log. Just updated? Show what's new.
     val appPrefs = remember { app.getSharedPreferences("app", android.content.Context.MODE_PRIVATE) }
     var lastCrash by remember { mutableStateOf(appPrefs.getString("last_crash", null)) }

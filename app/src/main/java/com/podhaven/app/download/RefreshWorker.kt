@@ -13,8 +13,9 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val settings = app.settings.current()
         if (app.connectivity.isOffline) return Result.success()
         // Four shows at a time; stop early if the connection drops.
+        var complete = true
         for (batch in app.db.podcasts().all().chunked(4)) {
-            if (app.connectivity.isOffline) break
+            if (app.connectivity.isOffline) { complete = false; break }
             kotlinx.coroutines.coroutineScope { batch.map { p -> launch {
             runCatching {
                 app.repo.refresh(p)
@@ -27,6 +28,8 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             }
             } } }
         }
+        if (complete) app.getSharedPreferences("app", Context.MODE_PRIVATE).edit()
+            .putLong(Downloads.LAST_REFRESH, System.currentTimeMillis()).apply()
         app.downloads.applyStorageRules()
         return Result.success()
     }

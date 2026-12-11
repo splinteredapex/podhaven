@@ -110,6 +110,17 @@ class Downloads(
         wm.enqueueUniquePeriodicWork("refresh", ExistingPeriodicWorkPolicy.UPDATE, req)
     }
 
+    /**
+     * Refresh on app open / return, so Library is never stale. Skipped offline, and when feeds were
+     * checked in the last [minAgeMs] (by this, pull-to-refresh or the periodic job).
+     */
+    fun refreshIfStale(isOffline: Boolean, minAgeMs: Long = 5 * 60_000L) {
+        if (isOffline) return
+        val last = context.getSharedPreferences("app", Context.MODE_PRIVATE).getLong(LAST_REFRESH, 0L)
+        if (System.currentTimeMillis() - last < minAgeMs) return
+        refreshNow()
+    }
+
     fun refreshNow() {
         wm.enqueueUniqueWork(
             "refresh-now", ExistingWorkPolicy.KEEP,
@@ -117,5 +128,10 @@ class Downloads(
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build(),
         )
+    }
+
+    companion object {
+        /** Prefs key ("app" file): when every feed was last checked. Written by RefreshWorker. */
+        const val LAST_REFRESH = "last_feed_refresh"
     }
 }
