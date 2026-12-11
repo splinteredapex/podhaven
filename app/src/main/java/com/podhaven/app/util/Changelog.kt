@@ -3,6 +3,9 @@ package com.podhaven.app.util
 /** In-app release notes, shown once after updating ("What's new"). Newest first. */
 object Changelog {
     val notes: Map<String, String> = linkedMapOf(
+        "1.8.3" to """
+            • Library checks for new episodes every time you open or return to the app (at most every 5 minutes, never when offline). The refresh spinner shows at the top while it runs
+        """.trimIndent(),
         "1.8.2" to """
             • Swipes are easier again: drag just over halfway across (quick flicks still do nothing)
             • After a swipe, the row itself shows what happened, with Undo, instead of a message at the bottom
